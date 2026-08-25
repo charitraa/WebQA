@@ -29,8 +29,8 @@ WebQA is being built in phases. This is what works today.
 |-------|-----------|-------|
 | 1 | `webqa init`, `webqa scan`, `webqa status` — real React/Vite/TS source analysis | **Done** |
 | 2 | `webqa plan` — structured test generation, AI provider abstraction | **Done** |
-| 3 | `webqa test` — Playwright execution | Not started |
-| 4 | Browser observation (DOM, console, network, screenshots) | Not started |
+| 3 | `webqa test` — Playwright execution, assertions, safety gate | **Done** |
+| 4 | Browser observation — screenshots, traces, evidence bundles | Partial: DOM, console and network capture work; screenshots and evidence bundles are next |
 | 5 | Failure analysis | Not started |
 | 6 | Bug reports | Not started |
 | 7 | Test history | Not started |
@@ -135,6 +135,7 @@ webqa scan --routes --forms --apis
 | `webqa init [DIR]` | Create the `.webqa/` workspace and a starter `config.yaml`. |
 | `webqa scan` | Analyse the source and cache the result in `.webqa/memory/analysis.json`. |
 | `webqa plan` | Generate a structured test plan into `.webqa/tests/plan.json`. |
+| `webqa test` | Run the plan in a real Chromium browser and report verdicts. |
 | `webqa status` | Show configuration, credentials availability and analysis freshness. |
 
 Global flags: `--verbose` for debug logging, `--version`, `-h/--help`.
@@ -239,6 +240,60 @@ TEST-001 Login (critical)  needs credentials
 Field values are `{{placeholders}}` resolved at run time, so a plan file never
 contains a credential and is safe to commit. See
 [docs/test-generation.md](docs/test-generation.md).
+
+### `webqa test`
+
+| Flag | Meaning |
+|------|---------|
+| `--id` | Run one test, e.g. `--id 04`. |
+| `--all` | Run every test. |
+| `--category` / `-c` | Run one category. |
+| `--limit` / `-n` | Run at most N tests. |
+| `--headed` / `--headless` | Show or hide the browser window. |
+| `--seed` | Replay a previous run's test data exactly. |
+| `--json` | Machine-readable results. |
+| `--yes` | Skip the confirmation for a non-local target. |
+
+A positional URL overrides `application.frontend_url`. Exit code is `1` when
+anything failed or errored, so CI can gate on it.
+
+```
+[09/42] Forgot password (TEST-009, authentication)
+  ✓ cookies and storage cleared
+  ✓ opened /forgot-password (HTTP 200)
+  ✓ filled 'Email' (26 chars)
+  ✓ clicked 'Send reset link'
+      POST /api/auth/forgot-password -> 500
+  ✗ POST /api/auth/forgot-password succeeds
+      observed: POST /api/auth/forgot-password -> 500
+  Result: FAILED (1204ms)
+```
+
+**A test is marked PASSED only after every step ran and every hard expectation
+was checked against a real observation.** A test that cannot run is `SKIPPED`
+with the reason — including one that needs something WebQA cannot obtain, like
+a password-reset token delivered by email. See
+[docs/browser-testing.md](docs/browser-testing.md).
+
+#### Verified against the demo app
+
+Running the full plan against the bundled deliberately-broken app finds every
+documented bug and nothing spurious:
+
+```
+42 run  32 passed  8 failed  1 errored  1 skipped
+```
+
+| Failure | Bug found |
+|---------|-----------|
+| Anonymous access to `/admin` | Route has no guard (BUG-E) |
+| `GET /api/admin/users` returns 200 unauthenticated | Endpoint has no auth check (BUG-E) |
+| `POST /api/auth/forgot-password` → 500 | Client sends `userEmail`, server reads `email` (BUG-B) |
+| `PUT /api/profile` → 405 | Server only implements `PATCH` (BUG-D) |
+| `/dashboard` logs a `TypeError` | Reads `user.preferences.theme` (BUG-G) |
+| Password mismatch accepted, lands on `/dashboard` | Register never compares the two fields (BUG-C) |
+| Delete request never sent | Handler references an undefined variable (BUG-F) |
+| Logout errors: no "Sign out" control | Cascade of BUG-G — the crash unmounts the navbar |
 
 ---
 
@@ -352,10 +407,16 @@ evidence before it is stored or displayed. See
 
 ```bash
 pip install -e ".[dev]"
-pytest              # run the suite
-pytest -m "not integration"   # skip anything needing a browser
+playwright install chromium
+
+pytest tests/unit             # fast, no browser
+pytest tests/integration      # launches real Chromium
+pytest                        # everything
 ruff check webqa tests
 ```
+
+The integration tests serve their own fixture app over real HTTP, so they need
+no external services.
 
 The demo app in `examples/demo-react-app/` is WebQA's reproducible test
 target. It contains documented, intentional bugs (see its `BUGS.md`) that the
@@ -366,6 +427,7 @@ Documentation:
 - [Architecture](docs/architecture.md) — module layout and the scan pipeline
 - [Configuration](docs/configuration.md) — every option
 - [Test generation](docs/test-generation.md) — what gets generated and why
+- [Browser testing](docs/browser-testing.md) — execution, selectors, isolation
 - [AI providers](docs/ai-providers.md) — setup and proposal validation
 - [Security](docs/security.md) — defaults, credentials and redaction
 
@@ -384,14 +446,18 @@ Known and deliberate, as of phase 1:
 - Cross-file API client wrappers are resolved within a file, not across files.
 - AI-proposed tests are hypotheses (`POSSIBLE` confidence) until a browser
   runs them.
-- Everything from phase 3 onward is not built yet.
+- Screenshots, Playwright traces and evidence bundles are not wired into
+  results yet (phase 4).
+- A stuck-loading defect can be masked by a crash on the same page: if the
+  component throws during render, its fetch never starts.
+- Everything from phase 5 onward is not built yet.
 
 ---
 
 ## Roadmap
 
-Phases 3–10 in the table at the top, in order. Playwright execution next, then
-browser observation, failure analysis and bug reports.
+Phases 4–10 in the table at the top, in order. Screenshots and evidence
+bundles next, then failure analysis and bug reports.
 
 ## Contributing
 

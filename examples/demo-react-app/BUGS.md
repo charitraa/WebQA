@@ -53,3 +53,27 @@ npm run dev     # http://localhost:5173  (Vite proxies /api to :8000)
 
 `DEMO_SLOW_STATS_MS=0 npm run api` removes the artificial delay if you want to
 isolate BUG-H from the others.
+
+## Testing it with WebQA
+
+```bash
+webqa init && webqa scan && webqa plan
+webqa test --all --headless
+```
+
+This app's `.webqa/config.yaml` sets `allow_destructive_actions: true`, which
+is normally off. That is safe here because the API keeps everything in memory
+and forgets it on restart — do not copy that setting to a real project.
+
+Expect roughly `32 passed, 8 failed, 1 errored, 1 skipped`. The failures are
+BUG-B through BUG-G; the error is the logout test, which cannot find the
+"Sign out" control because BUG-G crashes the app and unmounts the navbar; the
+skip is the password reset happy path, which needs a token delivered by email.
+
+Two notes on interaction between the bugs:
+
+- **BUG-H is masked by BUG-G.** The dashboard throws during render, so its
+  `/api/stats` fetch never starts and the six-second delay never appears. Fix
+  BUG-G first if you want to observe BUG-H.
+- **BUG-G cascades.** Because the app has no error boundary, the crash unmounts
+  the whole tree, including the navigation bar.

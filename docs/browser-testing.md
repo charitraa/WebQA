@@ -1,0 +1,157 @@
+# Browser testing
+
+`webqa test` executes a plan against a running application in a real Chromium
+browser. Playwright performs the actions; WebQA decides pass or fail from what
+it observed.
+
+**A test is marked PASSED only after every step ran and every hard expectation
+was checked against a real observation.** There is no code path that reports a
+pass without executing the browser.
+
+## Running
+
+```bash
+webqa test                       # every enabled test, using application.frontend_url
+webqa test --id 04               # one test
+webqa test --all                 # every test, explicitly
+webqa test -c authorization      # one category
+webqa test -n 5                  # first five
+webqa test http://localhost:3000 # explicit target
+webqa test --headed              # watch the browser
+webqa test --json                # machine-readable results
+webqa test --seed 4242           # replay a previous run exactly
+```
+
+Exit code is `1` when anything failed or errored, so CI can gate on it.
+
+## Outcomes
+
+| Outcome | Meaning |
+|---------|---------|
+| `PASSED` | Every step ran and every hard expectation held. |
+| `FAILED` | Steps ran, but an expectation did not hold. This is an application finding. |
+| `ERROR` | A step could not be performed — an element was missing, or the browser broke. Not the same as a failing assertion. |
+| `SKIPPED` | The test could not run, with the reason recorded. |
+
+Tests are skipped, never silently dropped, when they are disabled, change
+server state while `allow_destructive_actions` is off, need credentials that
+are not configured, or need something WebQA cannot obtain (a password-reset
+token arrives by email, so that test is skipped rather than failed).
+
+Soft expectations are reported but never fail a test. A console error during
+login is worth seeing; it is not a reason to call the login test broken.
+
+## Actions
+
+Each action maps to exactly one Playwright operation. This is the whole
+vocabulary — there is no action that runs code, and anything outside this list
+is refused before it reaches the browser:
+
+`navigate` · `click` · `fill` · `select` · `check` · `uncheck` · `upload` ·
+`press` · `hover` · `scroll` · `wait` · `screenshot` · `inspect_dom` ·
+`inspect_network` · `inspect_console` · `get_current_url` · `login_as` ·
+`clear_session` · `set_network`
+
+`set_network offline` genuinely disconnects the browser context, which is how
+the error-handling tests reach failure paths that are otherwise unreachable.
+
+## Selectors
+
+Targets resolve in the spec's priority order, and the strategy that worked is
+recorded on the step:
+
+1. accessible role + name — `get_by_role("button", name="Sign in")`
+2. label
+3. placeholder
+4. test id
+5. role alone
+6. visible text
+7. CSS (`[name="email"]`)
+8. XPath
+
+When nothing matches, the failure names every strategy that was tried:
+
+```
+✗ could not find 'Sign out' (tried: role+name=button "Sign out", text=Sign out)
+```
+
+Failures are collected on the result as `selector_failures`, so brittle
+selectors become visible instead of silently flaky.
+
+## Observation
+
+Captured continuously and evaluated at the end of each test:
+
+- **Network** — method, path, status, timing, and redacted request/response
+  bodies for API calls. Successful asset and module requests are held aside:
+  a dev server serves hundreds per page, and a working one is not evidence.
+  A *failing* asset request is promoted into the record.
+- **Console** — messages and uncaught exceptions with stack traces, minus
+  dev-server noise (`[vite] connected.`, React DevTools notices).
+- **Page** — URL, title, a compact inventory of interactive elements, and
+  visible text. Never a raw DOM dump.
+- **Storage** — which `localStorage` / `sessionStorage` keys exist. Only key
+  presence is asserted on; values are never written to results.
+
+### Settling
+
+After an action, WebQA waits for network quiet plus a short pause for the
+framework to commit — a fetch can resolve and React can change the route on a
+later tick. The budget is deliberately **bounded**: waiting for a slow request
+to finish would mask exactly the stuck-loading-state defects WebQA exists to
+find.
+
+## Signing in
+
+`login_as` replays the plan's own login test rather than injecting a token.
+The browser signs in the way a user would, through the real form, so the
+session is genuinely what the application produced.
+
+Because signing in is setup rather than the subject of the test, the network
+and console recorders are cleared once it completes. Without that, every
+authenticated test would inherit the login flow's requests and console errors
+and report them as its own findings.
+
+## Test isolation
+
+Each test starts from a clean browser — cookies and web storage cleared — so a
+result never depends on the order tests happened to run in.
+
+Test data is seeded per test, derived from the run seed and the test id. Two
+registration tests therefore never fight over the same identity, and the whole
+run stays reproducible. The seed is **random by default** and reported at the
+end:
+
+```
+Replay this run with --seed 1794523661
+```
+
+A fixed default would make every run register the same email, so the second
+run against a persistent server would collide and fail for the wrong reason.
+
+## Safety
+
+Before testing a host that is not in `security.allowed_hosts`, WebQA warns and
+asks:
+
+```
+⚠ Production environment detected.
+  3 selected test(s) create or modify data.
+  Target: https://app.example.com
+
+Continue? [y/N]
+```
+
+`--yes` skips the prompt for automation. `security.confirm_non_local: false`
+disables it entirely.
+
+Credentials are read from the environment at run time, resolved into form
+fields, and scrubbed from every recorded request, console message and log line.
+A `fill` step reports the length of what it typed, never the value.
+
+## Results
+
+Written to `.webqa/reports/last-run.json` after every run: per-step outcomes
+with timings, every expectation with what was actually observed, the full
+network and console record, final URL, storage keys, selector failures, and
+the git commit the run was made against.

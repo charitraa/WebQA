@@ -36,7 +36,7 @@ auth:
     password_env: WEBQA_ADMIN_PASSWORD
     username_env: null
 security:
-  allow_destructive_actions: false
+  allow_destructive_actions: true
   allow_ai_fixes: false
   allowed_hosts:
   - localhost

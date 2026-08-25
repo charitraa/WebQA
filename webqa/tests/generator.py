@@ -43,10 +43,17 @@ from webqa.tests.models import (
 )
 
 #: Text that commonly marks a visible error state in a UI.
-ERROR_TEXT_HINTS = "error|invalid|required|failed|incorrect|must be|cannot|unable|try again"
+ERROR_TEXT_HINTS = (
+    r"error|invalid|required|failed|incorrect|must be|cannot|can't|unable|"
+    r"try again|do(?:es)? not match|don't match|mismatch|too short|too long|"
+    r"already (?:exists|taken|registered)|not allowed|denied|wrong"
+)
 
 #: How long a loading state may persist before it counts as a defect.
 LOADING_BUDGET_MS = 3000
+
+#: Flows whose happy path needs a token delivered outside the browser.
+OUT_OF_BAND_FLOWS = frozenset({"reset_password", "verify_email"})
 
 CONFIRM_FIELD_RE = re.compile(r"confirm|repeat|verify|again", re.IGNORECASE)
 ADMIN_RE = re.compile(r"/admin\b", re.IGNORECASE)
@@ -442,6 +449,18 @@ class TestGenerator:
         steps.append(
             TestStep(action=ActionType.NAVIGATE, target=route, description=f"Open {route}")
         )
+        if kind in OUT_OF_BAND_FLOWS:
+            # The happy path needs a token delivered by email. WebQA cannot
+            # obtain one, so this records a precondition it cannot meet and is
+            # skipped at run time, rather than failing and being mistaken for
+            # an application defect.
+            preconditions.append(
+                Precondition(
+                    kind="out_of_band",
+                    detail=f"a {kind.replace('_', ' ')} token delivered outside the browser",
+                )
+            )
+
         overrides = _matching_password_overrides(form)
         if kind in {"forgot_password"}:
             overrides.update(_credential_overrides(form, "{{test_email}}", None))

@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "project_name": "webqa-demo-app",
-  "generated_at": "2026-08-25T08:17:30.734150+00:00",
+  "generated_at": "2026-08-25T08:56:42.603343+00:00",
   "analysis_fingerprint": "1f425d727420c6c1",
-  "generator": "deterministic+ai",
-  "ai_provider": "nvidia",
-  "ai_model": "meta/llama-3.1-8b-instruct",
+  "generator": "deterministic",
+  "ai_provider": null,
+  "ai_model": null,
   "tests": [
     {
       "id": "TEST-001",
@@ -639,7 +639,7 @@
         },
         {
           "kind": "text_visible",
-          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|can't|unable|try again|do(?:es)? not match|don't match|mismatch|too short|too long|already (?:exists|taken|registered)|not allowed|denied|wrong",
           "value": null,
           "description": "An error message is shown",
           "soft": false
@@ -935,7 +935,7 @@
         },
         {
           "kind": "text_not_visible",
-          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|can't|unable|try again|do(?:es)? not match|don't match|mismatch|too short|too long|already (?:exists|taken|registered)|not allowed|denied|wrong",
           "value": null,
           "description": "No error message is shown",
           "soft": false
@@ -1065,132 +1065,6 @@
     },
     {
       "id": "TEST-011",
-      "name": "Unauthorized access to admin route",
-      "category": "authorization",
-      "priority": "high",
-      "description": "Test that the application prevents unauthorized access to admin routes.",
-      "preconditions": [],
-      "steps": [
-        {
-          "action": "navigate",
-          "target": "/admin",
-          "value": null,
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        }
-      ],
-      "expected": [
-        {
-          "kind": "element_absent",
-          "target": "Admin dashboard",
-          "value": null,
-          "description": "The application displays an error message indicating that the user is not authorized to access the admin route.",
-          "soft": false
-        }
-      ],
-      "source_refs": [],
-      "rationale": "This test is necessary to ensure that the application enforces authorization for admin routes.",
-      "generated_by": "ai",
-      "confidence": "possible",
-      "destructive": false,
-      "requires_credentials": false,
-      "workflow_id": null,
-      "tags": [
-        "ai"
-      ],
-      "enabled": true
-    },
-    {
-      "id": "TEST-012",
-      "name": "Unauthorized access to protected route",
-      "category": "authorization",
-      "priority": "high",
-      "description": "Test that the application prevents unauthorized access to protected routes.",
-      "preconditions": [],
-      "steps": [
-        {
-          "action": "navigate",
-          "target": "/dashboard",
-          "value": null,
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        }
-      ],
-      "expected": [
-        {
-          "kind": "element_absent",
-          "target": "Dashboard",
-          "value": null,
-          "description": "The application displays an error message indicating that the user is not authorized to access the protected route.",
-          "soft": false
-        }
-      ],
-      "source_refs": [],
-      "rationale": "This test is necessary to ensure that the application enforces authorization for protected routes.",
-      "generated_by": "ai",
-      "confidence": "possible",
-      "destructive": false,
-      "requires_credentials": false,
-      "workflow_id": null,
-      "tags": [
-        "ai"
-      ],
-      "enabled": true
-    },
-    {
-      "id": "TEST-013",
-      "name": "Unauthorized access to protected route via API",
-      "category": "authorization",
-      "priority": "high",
-      "description": "Test that the application prevents unauthorized access to protected routes via API.",
-      "preconditions": [],
-      "steps": [
-        {
-          "action": "set_network",
-          "target": null,
-          "value": "online",
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "navigate",
-          "target": "/api/profile",
-          "value": null,
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        }
-      ],
-      "expected": [
-        {
-          "kind": "network_status",
-          "target": "GET /api/profile",
-          "value": "401",
-          "description": "The application returns a 401 status code indicating that the user is not authorized to access the protected route via API.",
-          "soft": false
-        }
-      ],
-      "source_refs": [],
-      "rationale": "This test is necessary to ensure that the application enforces authorization for protected routes via API.",
-      "generated_by": "ai",
-      "confidence": "possible",
-      "destructive": false,
-      "requires_credentials": false,
-      "workflow_id": null,
-      "tags": [
-        "ai"
-      ],
-      "enabled": true
-    },
-    {
-      "id": "TEST-014",
       "name": "Create via Create post",
       "category": "functional",
       "priority": "high",
@@ -1295,7 +1169,7 @@
         },
         {
           "kind": "text_not_visible",
-          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|can't|unable|try again|do(?:es)? not match|don't match|mismatch|too short|too long|already (?:exists|taken|registered)|not allowed|denied|wrong",
           "value": null,
           "description": "No error message is shown",
           "soft": false
@@ -1334,7 +1208,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-015",
+      "id": "TEST-012",
       "name": "Update via Save changes",
       "category": "functional",
       "priority": "high",
@@ -1439,7 +1313,7 @@
         },
         {
           "kind": "text_not_visible",
-          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|can't|unable|try again|do(?:es)? not match|don't match|mismatch|too short|too long|already (?:exists|taken|registered)|not allowed|denied|wrong",
           "value": null,
           "description": "No error message is shown",
           "soft": false
@@ -1478,7 +1352,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-016",
+      "id": "TEST-013",
       "name": "Load /admin",
       "category": "functional",
       "priority": "high",
@@ -1556,7 +1430,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-017",
+      "id": "TEST-014",
       "name": "Load /dashboard",
       "category": "functional",
       "priority": "high",
@@ -1649,7 +1523,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-018",
+      "id": "TEST-015",
       "name": "Load /posts",
       "category": "functional",
       "priority": "high",
@@ -1742,7 +1616,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-019",
+      "id": "TEST-016",
       "name": "Load /profile",
       "category": "functional",
       "priority": "high",
@@ -1835,88 +1709,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-020",
-      "name": "Update profile",
-      "category": "functional",
-      "priority": "high",
-      "description": "Test that the application allows updating a profile.",
-      "preconditions": [
-        {
-          "kind": "authenticated",
-          "detail": null,
-          "account": "test_user"
-        }
-      ],
-      "steps": [
-        {
-          "action": "login_as",
-          "target": "test_user",
-          "value": null,
-          "selector": null,
-          "description": "Sign in",
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "navigate",
-          "target": "/profile",
-          "value": null,
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "fill",
-          "target": "Full name",
-          "value": "{{random_name}}",
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "fill",
-          "target": "Email",
-          "value": "{{test_email}}",
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "click",
-          "target": "Save changes",
-          "value": null,
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        }
-      ],
-      "expected": [
-        {
-          "kind": "text_visible",
-          "target": "Profile updated successfully.",
-          "value": null,
-          "description": "The application displays a success message indicating that the profile was updated.",
-          "soft": false
-        }
-      ],
-      "source_refs": [],
-      "rationale": "This test is necessary to ensure that the application allows updating profiles.",
-      "generated_by": "ai",
-      "confidence": "possible",
-      "destructive": false,
-      "requires_credentials": true,
-      "workflow_id": null,
-      "tags": [
-        "ai"
-      ],
-      "enabled": true
-    },
-    {
-      "id": "TEST-021",
+      "id": "TEST-017",
       "name": "/admin finishes loading and logs no errors",
       "category": "ui",
       "priority": "high",
@@ -1992,7 +1785,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-022",
+      "id": "TEST-018",
       "name": "/dashboard finishes loading and logs no errors",
       "category": "ui",
       "priority": "high",
@@ -2083,7 +1876,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-023",
+      "id": "TEST-019",
       "name": "/posts finishes loading and logs no errors",
       "category": "ui",
       "priority": "high",
@@ -2174,7 +1967,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-024",
+      "id": "TEST-020",
       "name": "/profile finishes loading and logs no errors",
       "category": "ui",
       "priority": "high",
@@ -2265,7 +2058,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-025",
+      "id": "TEST-021",
       "name": "Empty required fields on Send reset link",
       "category": "validation",
       "priority": "high",
@@ -2358,7 +2151,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-026",
+      "id": "TEST-022",
       "name": "Empty required fields on Sign in",
       "category": "validation",
       "priority": "high",
@@ -2457,7 +2250,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-027",
+      "id": "TEST-023",
       "name": "Empty required fields on Create post",
       "category": "validation",
       "priority": "high",
@@ -2571,7 +2364,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-028",
+      "id": "TEST-024",
       "name": "Empty required fields on Save changes",
       "category": "validation",
       "priority": "high",
@@ -2685,7 +2478,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-029",
+      "id": "TEST-025",
       "name": "Password mismatch on Create account",
       "category": "validation",
       "priority": "high",
@@ -2825,7 +2618,7 @@
         },
         {
           "kind": "text_visible",
-          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|can't|unable|try again|do(?:es)? not match|don't match|mismatch|too short|too long|already (?:exists|taken|registered)|not allowed|denied|wrong",
           "value": null,
           "description": "A validation message explains the mismatch",
           "soft": false
@@ -2851,7 +2644,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-030",
+      "id": "TEST-026",
       "name": "Empty required fields on Reset password",
       "category": "validation",
       "priority": "high",
@@ -2950,7 +2743,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-031",
+      "id": "TEST-027",
       "name": "Password mismatch on Reset password",
       "category": "validation",
       "priority": "high",
@@ -3054,7 +2847,7 @@
         },
         {
           "kind": "text_visible",
-          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|can't|unable|try again|do(?:es)? not match|don't match|mismatch|too short|too long|already (?:exists|taken|registered)|not allowed|denied|wrong",
           "value": null,
           "description": "A validation message explains the mismatch",
           "soft": false
@@ -3080,214 +2873,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-032",
-      "name": "Reset password with invalid new password",
-      "category": "validation",
-      "priority": "high",
-      "description": "Test that the application prevents resetting a password with a weak password.",
-      "preconditions": [],
-      "steps": [
-        {
-          "action": "navigate",
-          "target": "/reset-password",
-          "value": null,
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "fill",
-          "target": "New password",
-          "value": "{{weak_password}}",
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "fill",
-          "target": "Confirm new password",
-          "value": "{{weak_password}}",
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "click",
-          "target": "Submit",
-          "value": null,
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        }
-      ],
-      "expected": [
-        {
-          "kind": "text_visible",
-          "target": "Password must be at least 8 characters long.",
-          "value": null,
-          "description": "The application displays an error message indicating that the new password is too weak.",
-          "soft": false
-        }
-      ],
-      "source_refs": [],
-      "rationale": "This test is necessary to ensure that the application enforces password strength requirements.",
-      "generated_by": "ai",
-      "confidence": "possible",
-      "destructive": false,
-      "requires_credentials": false,
-      "workflow_id": null,
-      "tags": [
-        "ai"
-      ],
-      "enabled": true
-    },
-    {
-      "id": "TEST-033",
-      "name": "Create account with existing email",
-      "category": "validation",
-      "priority": "high",
-      "description": "Test that the application prevents creating an account with an email address that is already in use.",
-      "preconditions": [],
-      "steps": [
-        {
-          "action": "navigate",
-          "target": "/register",
-          "value": null,
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "fill",
-          "target": "Email",
-          "value": "{{test_email}}",
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "fill",
-          "target": "Full name",
-          "value": "{{random_name}}",
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "fill",
-          "target": "Password",
-          "value": "{{random_password}}",
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "fill",
-          "target": "Confirm password",
-          "value": "{{random_password}}",
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "click",
-          "target": "Submit",
-          "value": null,
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        }
-      ],
-      "expected": [
-        {
-          "kind": "text_visible",
-          "target": "Email address is already in use.",
-          "value": null,
-          "description": "The application displays an error message indicating that the email address is already in use.",
-          "soft": false
-        }
-      ],
-      "source_refs": [],
-      "rationale": "This test is necessary to ensure that the application prevents duplicate email addresses.",
-      "generated_by": "ai",
-      "confidence": "possible",
-      "destructive": false,
-      "requires_credentials": false,
-      "workflow_id": null,
-      "tags": [
-        "ai"
-      ],
-      "enabled": true
-    },
-    {
-      "id": "TEST-034",
-      "name": "Forgot password with invalid email",
-      "category": "validation",
-      "priority": "high",
-      "description": "Test that the application prevents sending a password reset link to an invalid email address.",
-      "preconditions": [],
-      "steps": [
-        {
-          "action": "navigate",
-          "target": "/forgot-password",
-          "value": null,
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "fill",
-          "target": "Email",
-          "value": "{{invalid_email}}",
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        },
-        {
-          "action": "click",
-          "target": "Send reset link",
-          "value": null,
-          "selector": null,
-          "description": null,
-          "optional": false,
-          "timeout_ms": null
-        }
-      ],
-      "expected": [
-        {
-          "kind": "text_visible",
-          "target": "Invalid email address.",
-          "value": null,
-          "description": "The application displays an error message indicating that the email address is invalid.",
-          "soft": false
-        }
-      ],
-      "source_refs": [],
-      "rationale": "This test is necessary to ensure that the application prevents sending password reset links to invalid email addresses.",
-      "generated_by": "ai",
-      "confidence": "possible",
-      "destructive": false,
-      "requires_credentials": false,
-      "workflow_id": null,
-      "tags": [
-        "ai"
-      ],
-      "enabled": true
-    },
-    {
-      "id": "TEST-035",
+      "id": "TEST-028",
       "name": "Reset password",
       "category": "authentication",
       "priority": "medium",
@@ -3296,6 +2882,11 @@
         {
           "kind": "signed_out",
           "detail": null,
+          "account": null
+        },
+        {
+          "kind": "out_of_band",
+          "detail": "a reset password token delivered outside the browser",
           "account": null
         }
       ],
@@ -3383,7 +2974,7 @@
         },
         {
           "kind": "text_not_visible",
-          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|can't|unable|try again|do(?:es)? not match|don't match|mismatch|too short|too long|already (?:exists|taken|registered)|not allowed|denied|wrong",
           "value": null,
           "description": "No error message is shown",
           "soft": false
@@ -3422,7 +3013,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-036",
+      "id": "TEST-029",
       "name": "Unknown route shows a not-found page",
       "category": "error_handling",
       "priority": "medium",
@@ -3484,7 +3075,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-037",
+      "id": "TEST-030",
       "name": "Network failure on Send reset link is reported",
       "category": "error_handling",
       "priority": "medium",
@@ -3567,7 +3158,7 @@
       "expected": [
         {
           "kind": "text_visible",
-          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|can't|unable|try again|do(?:es)? not match|don't match|mismatch|too short|too long|already (?:exists|taken|registered)|not allowed|denied|wrong",
           "value": null,
           "description": "An error message is shown to the user",
           "soft": false
@@ -3607,7 +3198,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-038",
+      "id": "TEST-031",
       "name": "Network failure on Sign in is reported",
       "category": "error_handling",
       "priority": "medium",
@@ -3708,7 +3299,7 @@
       "expected": [
         {
           "kind": "text_visible",
-          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|can't|unable|try again|do(?:es)? not match|don't match|mismatch|too short|too long|already (?:exists|taken|registered)|not allowed|denied|wrong",
           "value": null,
           "description": "An error message is shown to the user",
           "soft": false
@@ -3748,7 +3339,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-039",
+      "id": "TEST-032",
       "name": "Network failure on Create post is reported",
       "category": "error_handling",
       "priority": "medium",
@@ -3864,7 +3455,7 @@
       "expected": [
         {
           "kind": "text_visible",
-          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|can't|unable|try again|do(?:es)? not match|don't match|mismatch|too short|too long|already (?:exists|taken|registered)|not allowed|denied|wrong",
           "value": null,
           "description": "An error message is shown to the user",
           "soft": false
@@ -3904,7 +3495,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-040",
+      "id": "TEST-033",
       "name": "Network failure on Save changes is reported",
       "category": "error_handling",
       "priority": "medium",
@@ -4020,7 +3611,7 @@
       "expected": [
         {
           "kind": "text_visible",
-          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|can't|unable|try again|do(?:es)? not match|don't match|mismatch|too short|too long|already (?:exists|taken|registered)|not allowed|denied|wrong",
           "value": null,
           "description": "An error message is shown to the user",
           "soft": false
@@ -4060,7 +3651,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-041",
+      "id": "TEST-034",
       "name": "Network failure on Create account is reported",
       "category": "error_handling",
       "priority": "medium",
@@ -4197,7 +3788,7 @@
       "expected": [
         {
           "kind": "text_visible",
-          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|can't|unable|try again|do(?:es)? not match|don't match|mismatch|too short|too long|already (?:exists|taken|registered)|not allowed|denied|wrong",
           "value": null,
           "description": "An error message is shown to the user",
           "soft": false
@@ -4237,7 +3828,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-042",
+      "id": "TEST-035",
       "name": "Network failure on Reset password is reported",
       "category": "error_handling",
       "priority": "medium",
@@ -4338,7 +3929,7 @@
       "expected": [
         {
           "kind": "text_visible",
-          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|can't|unable|try again|do(?:es)? not match|don't match|mismatch|too short|too long|already (?:exists|taken|registered)|not allowed|denied|wrong",
           "value": null,
           "description": "An error message is shown to the user",
           "soft": false
@@ -4378,7 +3969,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-043",
+      "id": "TEST-036",
       "name": "Delete via Delete",
       "category": "functional",
       "priority": "medium",
@@ -4496,7 +4087,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-044",
+      "id": "TEST-037",
       "name": "Navigation across public routes",
       "category": "ui",
       "priority": "medium",
@@ -4682,7 +4273,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-045",
+      "id": "TEST-038",
       "name": "Invalid email on Send reset link",
       "category": "validation",
       "priority": "medium",
@@ -4793,7 +4384,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-046",
+      "id": "TEST-039",
       "name": "Invalid email on Sign in",
       "category": "validation",
       "priority": "medium",
@@ -4922,7 +4513,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-047",
+      "id": "TEST-040",
       "name": "Invalid email on Save changes",
       "category": "validation",
       "priority": "medium",
@@ -5066,7 +4657,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-048",
+      "id": "TEST-041",
       "name": "Invalid email on Create account",
       "category": "validation",
       "priority": "medium",
@@ -5231,7 +4822,7 @@
       "enabled": true
     },
     {
-      "id": "TEST-049",
+      "id": "TEST-042",
       "name": "Weak password on Reset password",
       "category": "validation",
       "priority": "medium",
