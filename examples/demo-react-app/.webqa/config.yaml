@@ -1,0 +1,65 @@
+project:
+  name: webqa-demo-app
+  root: .
+application:
+  frontend_url: http://localhost:5173
+  backend_url: http://localhost:8000
+  api_prefixes:
+  - /api
+browser:
+  browser: chromium
+  headless: false
+  slow_mo: 0
+  viewport_width: 1280
+  viewport_height: 800
+  trace: retain-on-failure
+testing:
+  timeout: 30000
+  retries: 1
+  max_steps: 40
+ai:
+  provider: nvidia
+  model: meta/llama-3.1-8b-instruct
+  api_key_env: null
+  base_url: null
+  temperature: 0.0
+  max_tokens: 4096
+  max_context_chars: 60000
+  timeout: 300
+auth:
+  test_user:
+    email_env: WEBQA_TEST_EMAIL
+    password_env: WEBQA_TEST_PASSWORD
+    username_env: null
+  admin_user:
+    email_env: WEBQA_ADMIN_EMAIL
+    password_env: WEBQA_ADMIN_PASSWORD
+    username_env: null
+security:
+  allow_destructive_actions: false
+  allow_ai_fixes: false
+  allowed_hosts:
+  - localhost
+  - 127.0.0.1
+  - 0.0.0.0
+  - '[::1]'
+  production_markers:
+  - prod
+  - www.
+  confirm_non_local: true
+scan:
+  exclude_dirs:
+  - node_modules
+  - .git
+  - .webqa
+  - dist
+  - build
+  - .next
+  - .venv
+  - venv
+  - __pycache__
+  - coverage
+  - .pytest_cache
+  - .mypy_cache
+  max_file_bytes: 1000000
+  source_dirs: []

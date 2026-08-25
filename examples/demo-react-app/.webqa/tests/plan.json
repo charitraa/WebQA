@@ -1,0 +1,5364 @@
+{
+  "schema_version": 1,
+  "project_name": "webqa-demo-app",
+  "generated_at": "2026-08-25T08:17:30.734150+00:00",
+  "analysis_fingerprint": "1f425d727420c6c1",
+  "generator": "deterministic+ai",
+  "ai_provider": "nvidia",
+  "ai_model": "meta/llama-3.1-8b-instruct",
+  "tests": [
+    {
+      "id": "TEST-001",
+      "name": "Login",
+      "category": "authentication",
+      "priority": "critical",
+      "description": "Sign in with the configured test credentials.",
+      "preconditions": [
+        {
+          "kind": "signed_out",
+          "detail": null,
+          "account": null
+        }
+      ],
+      "steps": [
+        {
+          "action": "clear_session",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Start signed out",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/login",
+          "value": null,
+          "selector": null,
+          "description": "Open /login",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{test_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": "you@example.com",
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Password",
+          "value": "{{test_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Password",
+            "label": "Password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"password\"]",
+            "xpath": null
+          },
+          "description": "Enter Password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Sign in",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Sign in",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Sign in",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/login",
+          "value": "2xx",
+          "description": "POST /api/auth/login succeeds",
+          "soft": false
+        },
+        {
+          "kind": "url_not_matches",
+          "target": "/login",
+          "value": null,
+          "description": "The browser leaves the login page after signing in",
+          "soft": false
+        },
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "Signing in logs no console errors",
+          "soft": true
+        },
+        {
+          "kind": "storage_has",
+          "target": "authToken",
+          "value": null,
+          "description": "A session is stored after signing in",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Login.tsx",
+          "line": 30,
+          "column": 7,
+          "symbol": "Login"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 39,
+          "column": 10,
+          "symbol": "login"
+        }
+      ],
+      "rationale": "A login route (/login) renders a form with 2 field(s) submitting to POST /api/auth/login.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": "wf:auth:login",
+      "tags": [
+        "auth",
+        "smoke"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-002",
+      "name": "Unauthenticated access to /dashboard",
+      "category": "authorization",
+      "priority": "critical",
+      "description": "Visiting /dashboard while signed out must not render the page.",
+      "preconditions": [
+        {
+          "kind": "signed_out",
+          "detail": null,
+          "account": null
+        }
+      ],
+      "steps": [
+        {
+          "action": "clear_session",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Start signed out",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/dashboard",
+          "value": null,
+          "selector": null,
+          "description": "Open /dashboard",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1500
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_not_matches",
+          "target": "/dashboard",
+          "value": null,
+          "description": "The browser does not stay on /dashboard",
+          "soft": false
+        },
+        {
+          "kind": "url_matches",
+          "target": "/login",
+          "value": null,
+          "description": "The visitor is sent to /login",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 25,
+          "column": 11,
+          "symbol": "Dashboard"
+        }
+      ],
+      "rationale": "/dashboard: route element wrapped in <ProtectedRoute>.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": "wf:authz:unauthenticated",
+      "tags": [
+        "authz"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-003",
+      "name": "Unauthenticated access to /posts",
+      "category": "authorization",
+      "priority": "critical",
+      "description": "Visiting /posts while signed out must not render the page.",
+      "preconditions": [
+        {
+          "kind": "signed_out",
+          "detail": null,
+          "account": null
+        }
+      ],
+      "steps": [
+        {
+          "action": "clear_session",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Start signed out",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/posts",
+          "value": null,
+          "selector": null,
+          "description": "Open /posts",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1500
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_not_matches",
+          "target": "/posts",
+          "value": null,
+          "description": "The browser does not stay on /posts",
+          "soft": false
+        },
+        {
+          "kind": "url_matches",
+          "target": "/login",
+          "value": null,
+          "description": "The visitor is sent to /login",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 41,
+          "column": 11,
+          "symbol": "Posts"
+        }
+      ],
+      "rationale": "/posts: route element wrapped in <ProtectedRoute>.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": "wf:authz:unauthenticated",
+      "tags": [
+        "authz"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-004",
+      "name": "Unauthenticated access to /profile",
+      "category": "authorization",
+      "priority": "critical",
+      "description": "Visiting /profile while signed out must not render the page.",
+      "preconditions": [
+        {
+          "kind": "signed_out",
+          "detail": null,
+          "account": null
+        }
+      ],
+      "steps": [
+        {
+          "action": "clear_session",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Start signed out",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/profile",
+          "value": null,
+          "selector": null,
+          "description": "Open /profile",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1500
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_not_matches",
+          "target": "/profile",
+          "value": null,
+          "description": "The browser does not stay on /profile",
+          "soft": false
+        },
+        {
+          "kind": "url_matches",
+          "target": "/login",
+          "value": null,
+          "description": "The visitor is sent to /login",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 33,
+          "column": 11,
+          "symbol": "Profile"
+        }
+      ],
+      "rationale": "/profile: route element wrapped in <ProtectedRoute>.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": "wf:authz:unauthenticated",
+      "tags": [
+        "authz"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-005",
+      "name": "Anonymous access to admin route /admin",
+      "category": "authorization",
+      "priority": "critical",
+      "description": "An admin area must refuse a visitor with no session. Static analysis found /admin with no route guard.",
+      "preconditions": [
+        {
+          "kind": "signed_out",
+          "detail": null,
+          "account": null
+        }
+      ],
+      "steps": [
+        {
+          "action": "clear_session",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Start signed out",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/admin",
+          "value": null,
+          "selector": null,
+          "description": "Open /admin",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1500
+        },
+        {
+          "action": "inspect_dom",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Capture what rendered",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_not_matches",
+          "target": "/admin",
+          "value": null,
+          "description": "The admin page is not served to an anonymous visitor",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 50,
+          "column": 11,
+          "symbol": "Admin"
+        }
+      ],
+      "rationale": "/admin is an admin route and has no route guard in source, so it may be publicly reachable.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": "wf:authz:admin",
+      "tags": [
+        "authz",
+        "admin"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-006",
+      "name": "Admin API /api/admin/users requires authentication",
+      "category": "authorization",
+      "priority": "critical",
+      "description": "GET /api/admin/users has no authentication check in source. Confirm in the browser whether it really is open.",
+      "preconditions": [
+        {
+          "kind": "signed_out",
+          "detail": null,
+          "account": null
+        }
+      ],
+      "steps": [
+        {
+          "action": "clear_session",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Start signed out",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/api/admin/users",
+          "value": null,
+          "selector": null,
+          "description": "Open the page that calls this endpoint",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 2000
+        },
+        {
+          "action": "inspect_network",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Capture requests",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "network_status",
+          "target": "GET /api/admin/users",
+          "value": "401",
+          "description": "An unauthenticated call is refused with 401",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "server.mjs",
+          "line": 222,
+          "column": 1,
+          "symbol": null
+        }
+      ],
+      "rationale": "Express route GET /api/admin/users has no detected auth middleware or guard.",
+      "generated_by": "deterministic",
+      "confidence": "likely",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": "wf:authz:admin",
+      "tags": [
+        "authz",
+        "admin",
+        "api"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-007",
+      "name": "Invalid credentials",
+      "category": "authentication",
+      "priority": "high",
+      "description": "Signing in with credentials that do not exist is refused.",
+      "preconditions": [
+        {
+          "kind": "signed_out",
+          "detail": null,
+          "account": null
+        }
+      ],
+      "steps": [
+        {
+          "action": "clear_session",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Start signed out",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/login",
+          "value": null,
+          "selector": null,
+          "description": "Open /login",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{random_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": "you@example.com",
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Password",
+            "label": "Password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"password\"]",
+            "xpath": null
+          },
+          "description": "Enter Password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Sign in",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Sign in",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Sign in",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_matches",
+          "target": "/login",
+          "value": null,
+          "description": "The browser stays on the login page",
+          "soft": false
+        },
+        {
+          "kind": "text_visible",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "value": null,
+          "description": "An error message is shown",
+          "soft": false
+        },
+        {
+          "kind": "network_status",
+          "target": "POST /api/auth/login",
+          "value": "401",
+          "description": "POST /api/auth/login is rejected with 401",
+          "soft": true
+        },
+        {
+          "kind": "storage_lacks",
+          "target": "authToken",
+          "value": null,
+          "description": "No session is created",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Login.tsx",
+          "line": 30,
+          "column": 7,
+          "symbol": "Login"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 39,
+          "column": 10,
+          "symbol": "login"
+        }
+      ],
+      "rationale": "A login form exists, so its rejection path is worth verifying.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": "wf:auth:login",
+      "tags": [
+        "auth",
+        "negative"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-008",
+      "name": "Create account",
+      "category": "authentication",
+      "priority": "high",
+      "description": "Register a new account with generated, safe test data.",
+      "preconditions": [
+        {
+          "kind": "signed_out",
+          "detail": null,
+          "account": null
+        }
+      ],
+      "steps": [
+        {
+          "action": "clear_session",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Start signed out",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/register",
+          "value": null,
+          "selector": null,
+          "description": "Open /register",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Full name",
+          "value": "{{random_name}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Full name",
+            "label": "Full name",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"name\"]",
+            "xpath": null
+          },
+          "description": "Enter Full name",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{random_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": "you@example.com",
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Password",
+            "label": "Password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"password\"]",
+            "xpath": null
+          },
+          "description": "Enter Password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Confirm password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Confirm password",
+            "label": "Confirm password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"confirmPassword\"]",
+            "xpath": null
+          },
+          "description": "Enter Confirm password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Create account",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Create account",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Create account",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/register",
+          "value": "2xx",
+          "description": "POST /api/auth/register succeeds",
+          "soft": false
+        },
+        {
+          "kind": "url_not_matches",
+          "target": "/register",
+          "value": null,
+          "description": "The browser leaves the register page after signing up",
+          "soft": false
+        },
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "Registering logs no console errors",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Register.tsx",
+          "line": 31,
+          "column": 7,
+          "symbol": "Register"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 46,
+          "column": 10,
+          "symbol": "register"
+        }
+      ],
+      "rationale": "A register route (/register) renders a form with 4 field(s).",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": true,
+      "requires_credentials": false,
+      "workflow_id": "wf:auth:register",
+      "tags": [
+        "auth"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-009",
+      "name": "Forgot password",
+      "category": "authentication",
+      "priority": "high",
+      "description": "Complete the forgot password flow and confirm the request succeeds.",
+      "preconditions": [
+        {
+          "kind": "signed_out",
+          "detail": null,
+          "account": null
+        }
+      ],
+      "steps": [
+        {
+          "action": "clear_session",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Start signed out",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/forgot-password",
+          "value": null,
+          "selector": null,
+          "description": "Open /forgot-password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{test_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": "you@example.com",
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Send reset link",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Send reset link",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Send reset link",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/forgot-password",
+          "value": "2xx",
+          "description": "POST /api/auth/forgot-password succeeds",
+          "soft": false
+        },
+        {
+          "kind": "text_not_visible",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "value": null,
+          "description": "No error message is shown",
+          "soft": false
+        },
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "The flow logs no console errors",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/ForgotPassword.tsx",
+          "line": 35,
+          "column": 9,
+          "symbol": "ForgotPassword"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 59,
+          "column": 10,
+          "symbol": "requestPasswordReset"
+        }
+      ],
+      "rationale": "A forgot password route (/forgot-password) renders a form submitting to POST /api/auth/forgot-password.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": "wf:auth:forgot_password",
+      "tags": [
+        "auth"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-010",
+      "name": "Logout",
+      "category": "authentication",
+      "priority": "high",
+      "description": "Sign out and confirm the session is discarded.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Sign out",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Sign out",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Sign out",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "Signing out logs no console errors",
+          "soft": true
+        },
+        {
+          "kind": "storage_lacks",
+          "target": "authToken",
+          "value": null,
+          "description": "The stored session is cleared",
+          "soft": false
+        },
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/logout",
+          "value": "2xx",
+          "description": "POST /api/auth/logout succeeds",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/components/Navbar.tsx",
+          "line": 24,
+          "column": 11,
+          "symbol": "handleSignOut"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 53,
+          "column": 10,
+          "symbol": "logout"
+        }
+      ],
+      "rationale": "A control labelled 'Sign out' was found at src/components/Navbar.tsx:24:11 (handleSignOut).",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": "wf:auth:logout",
+      "tags": [
+        "auth"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-011",
+      "name": "Unauthorized access to admin route",
+      "category": "authorization",
+      "priority": "high",
+      "description": "Test that the application prevents unauthorized access to admin routes.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/admin",
+          "value": null,
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "element_absent",
+          "target": "Admin dashboard",
+          "value": null,
+          "description": "The application displays an error message indicating that the user is not authorized to access the admin route.",
+          "soft": false
+        }
+      ],
+      "source_refs": [],
+      "rationale": "This test is necessary to ensure that the application enforces authorization for admin routes.",
+      "generated_by": "ai",
+      "confidence": "possible",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "ai"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-012",
+      "name": "Unauthorized access to protected route",
+      "category": "authorization",
+      "priority": "high",
+      "description": "Test that the application prevents unauthorized access to protected routes.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/dashboard",
+          "value": null,
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "element_absent",
+          "target": "Dashboard",
+          "value": null,
+          "description": "The application displays an error message indicating that the user is not authorized to access the protected route.",
+          "soft": false
+        }
+      ],
+      "source_refs": [],
+      "rationale": "This test is necessary to ensure that the application enforces authorization for protected routes.",
+      "generated_by": "ai",
+      "confidence": "possible",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "ai"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-013",
+      "name": "Unauthorized access to protected route via API",
+      "category": "authorization",
+      "priority": "high",
+      "description": "Test that the application prevents unauthorized access to protected routes via API.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "set_network",
+          "target": null,
+          "value": "online",
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/api/profile",
+          "value": null,
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "network_status",
+          "target": "GET /api/profile",
+          "value": "401",
+          "description": "The application returns a 401 status code indicating that the user is not authorized to access the protected route via API.",
+          "soft": false
+        }
+      ],
+      "source_refs": [],
+      "rationale": "This test is necessary to ensure that the application enforces authorization for protected routes via API.",
+      "generated_by": "ai",
+      "confidence": "possible",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "ai"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-014",
+      "name": "Create via Create post",
+      "category": "functional",
+      "priority": "high",
+      "description": "Submit the Create post form and confirm the request succeeds.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/posts",
+          "value": null,
+          "selector": null,
+          "description": "Open /posts",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Title",
+          "value": "{{random_text}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Title",
+            "label": "Title",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"title\"]",
+            "xpath": null
+          },
+          "description": "Enter Title",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Body",
+          "value": "{{random_text}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Body",
+            "label": "Body",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"body\"]",
+            "xpath": null
+          },
+          "description": "Enter Body",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Create post",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Create post",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Create post",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1500
+        }
+      ],
+      "expected": [
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/posts",
+          "value": "2xx",
+          "description": "POST /api/posts succeeds",
+          "soft": false
+        },
+        {
+          "kind": "text_not_visible",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "value": null,
+          "description": "No error message is shown",
+          "soft": false
+        },
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "Submitting logs no console errors",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Posts.tsx",
+          "line": 57,
+          "column": 7,
+          "symbol": "Posts"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 81,
+          "column": 10,
+          "symbol": "createPost"
+        }
+      ],
+      "rationale": "Form at src/pages/Posts.tsx:57:7 (Posts) submits POST /api/posts.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": true,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "crud"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-015",
+      "name": "Update via Save changes",
+      "category": "functional",
+      "priority": "high",
+      "description": "Submit the Save changes form and confirm the request succeeds.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/profile",
+          "value": null,
+          "selector": null,
+          "description": "Open /profile",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Full name",
+          "value": "{{random_name}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Full name",
+            "label": "Full name",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"name\"]",
+            "xpath": null
+          },
+          "description": "Enter Full name",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{random_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Save changes",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Save changes",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Save changes",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1500
+        }
+      ],
+      "expected": [
+        {
+          "kind": "network_status_range",
+          "target": "PUT /api/profile",
+          "value": "2xx",
+          "description": "PUT /api/profile succeeds",
+          "soft": false
+        },
+        {
+          "kind": "text_not_visible",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "value": null,
+          "description": "No error message is shown",
+          "soft": false
+        },
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "Submitting logs no console errors",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Profile.tsx",
+          "line": 36,
+          "column": 7,
+          "symbol": "Profile"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 98,
+          "column": 10,
+          "symbol": "updateProfile"
+        }
+      ],
+      "rationale": "Form at src/pages/Profile.tsx:36:7 (Profile) submits PUT /api/profile.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": true,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "crud"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-016",
+      "name": "Load /admin",
+      "category": "functional",
+      "priority": "high",
+      "description": "Open /admin and confirm its data loads successfully.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/admin",
+          "value": null,
+          "selector": null,
+          "description": "Open /admin",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Let data load",
+          "optional": false,
+          "timeout_ms": 2000
+        },
+        {
+          "action": "inspect_network",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Capture requests",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "network_status_range",
+          "target": "GET /api/admin/users",
+          "value": "2xx",
+          "description": "GET /api/admin/users succeeds",
+          "soft": false
+        },
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "The page logs no console errors",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 50,
+          "column": 11,
+          "symbol": "Admin"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 105,
+          "column": 10,
+          "symbol": "listAdminUsers"
+        }
+      ],
+      "rationale": "Admin fetches GET /api/admin/users on mount.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "crud",
+        "read"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-017",
+      "name": "Load /dashboard",
+      "category": "functional",
+      "priority": "high",
+      "description": "Open /dashboard and confirm its data loads successfully.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/dashboard",
+          "value": null,
+          "selector": null,
+          "description": "Open /dashboard",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Let data load",
+          "optional": false,
+          "timeout_ms": 2000
+        },
+        {
+          "action": "inspect_network",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Capture requests",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "network_status_range",
+          "target": "GET /api/stats",
+          "value": "2xx",
+          "description": "GET /api/stats succeeds",
+          "soft": false
+        },
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "The page logs no console errors",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 25,
+          "column": 11,
+          "symbol": "Dashboard"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 73,
+          "column": 10,
+          "symbol": "getStats"
+        }
+      ],
+      "rationale": "Dashboard fetches GET /api/stats on mount.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "crud",
+        "read"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-018",
+      "name": "Load /posts",
+      "category": "functional",
+      "priority": "high",
+      "description": "Open /posts and confirm its data loads successfully.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/posts",
+          "value": null,
+          "selector": null,
+          "description": "Open /posts",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Let data load",
+          "optional": false,
+          "timeout_ms": 2000
+        },
+        {
+          "action": "inspect_network",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Capture requests",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "network_status_range",
+          "target": "GET /api/posts",
+          "value": "2xx",
+          "description": "GET /api/posts succeeds",
+          "soft": false
+        },
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "The page logs no console errors",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 41,
+          "column": 11,
+          "symbol": "Posts"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 77,
+          "column": 10,
+          "symbol": "listPosts"
+        }
+      ],
+      "rationale": "Posts fetches GET /api/posts on mount.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "crud",
+        "read"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-019",
+      "name": "Load /profile",
+      "category": "functional",
+      "priority": "high",
+      "description": "Open /profile and confirm its data loads successfully.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/profile",
+          "value": null,
+          "selector": null,
+          "description": "Open /profile",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Let data load",
+          "optional": false,
+          "timeout_ms": 2000
+        },
+        {
+          "action": "inspect_network",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Capture requests",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "network_status_range",
+          "target": "GET /api/profile",
+          "value": "2xx",
+          "description": "GET /api/profile succeeds",
+          "soft": false
+        },
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "The page logs no console errors",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 33,
+          "column": 11,
+          "symbol": "Profile"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 92,
+          "column": 10,
+          "symbol": "getProfile"
+        }
+      ],
+      "rationale": "Profile fetches GET /api/profile on mount.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "crud",
+        "read"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-020",
+      "name": "Update profile",
+      "category": "functional",
+      "priority": "high",
+      "description": "Test that the application allows updating a profile.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/profile",
+          "value": null,
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Full name",
+          "value": "{{random_name}}",
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{test_email}}",
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Save changes",
+          "value": null,
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "text_visible",
+          "target": "Profile updated successfully.",
+          "value": null,
+          "description": "The application displays a success message indicating that the profile was updated.",
+          "soft": false
+        }
+      ],
+      "source_refs": [],
+      "rationale": "This test is necessary to ensure that the application allows updating profiles.",
+      "generated_by": "ai",
+      "confidence": "possible",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "ai"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-021",
+      "name": "/admin finishes loading and logs no errors",
+      "category": "ui",
+      "priority": "high",
+      "description": "Admin fetches when it mounts. Its loading state must resolve within 3000ms and it must log no console errors.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/admin",
+          "value": null,
+          "selector": null,
+          "description": "Open /admin",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Allow up to 3000ms for content",
+          "optional": false,
+          "timeout_ms": 3000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "The page logs no console errors",
+          "soft": false
+        },
+        {
+          "kind": "text_not_visible",
+          "target": "loading|please wait|spinner",
+          "value": null,
+          "description": "No loading indicator remains after 3000ms",
+          "soft": false
+        },
+        {
+          "kind": "response_time_under",
+          "target": "*",
+          "value": "3000",
+          "description": "Every request completes within 3000ms",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 50,
+          "column": 11,
+          "symbol": "Admin"
+        },
+        {
+          "file": "src/pages/Admin.tsx",
+          "line": 7,
+          "column": 16,
+          "symbol": "Admin"
+        }
+      ],
+      "rationale": "Admin calls a data hook on mount at src/pages/Admin.tsx:7:16 (Admin).",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "ui",
+        "loading"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-022",
+      "name": "/dashboard finishes loading and logs no errors",
+      "category": "ui",
+      "priority": "high",
+      "description": "Dashboard fetches when it mounts. Its loading state must resolve within 3000ms and it must log no console errors.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/dashboard",
+          "value": null,
+          "selector": null,
+          "description": "Open /dashboard",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Allow up to 3000ms for content",
+          "optional": false,
+          "timeout_ms": 3000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "The page logs no console errors",
+          "soft": false
+        },
+        {
+          "kind": "text_not_visible",
+          "target": "loading|please wait|spinner",
+          "value": null,
+          "description": "No loading indicator remains after 3000ms",
+          "soft": false
+        },
+        {
+          "kind": "response_time_under",
+          "target": "*",
+          "value": "3000",
+          "description": "Every request completes within 3000ms",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 25,
+          "column": 11,
+          "symbol": "Dashboard"
+        },
+        {
+          "file": "src/pages/Dashboard.tsx",
+          "line": 6,
+          "column": 16,
+          "symbol": "Dashboard"
+        }
+      ],
+      "rationale": "Dashboard calls a data hook on mount at src/pages/Dashboard.tsx:6:16 (Dashboard).",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "ui",
+        "loading"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-023",
+      "name": "/posts finishes loading and logs no errors",
+      "category": "ui",
+      "priority": "high",
+      "description": "Posts fetches when it mounts. Its loading state must resolve within 3000ms and it must log no console errors.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/posts",
+          "value": null,
+          "selector": null,
+          "description": "Open /posts",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Allow up to 3000ms for content",
+          "optional": false,
+          "timeout_ms": 3000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "The page logs no console errors",
+          "soft": false
+        },
+        {
+          "kind": "text_not_visible",
+          "target": "loading|please wait|spinner",
+          "value": null,
+          "description": "No loading indicator remains after 3000ms",
+          "soft": false
+        },
+        {
+          "kind": "response_time_under",
+          "target": "*",
+          "value": "3000",
+          "description": "Every request completes within 3000ms",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 41,
+          "column": 11,
+          "symbol": "Posts"
+        },
+        {
+          "file": "src/pages/Posts.tsx",
+          "line": 6,
+          "column": 16,
+          "symbol": "Posts"
+        }
+      ],
+      "rationale": "Posts calls a data hook on mount at src/pages/Posts.tsx:6:16 (Posts).",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "ui",
+        "loading"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-024",
+      "name": "/profile finishes loading and logs no errors",
+      "category": "ui",
+      "priority": "high",
+      "description": "Profile fetches when it mounts. Its loading state must resolve within 3000ms and it must log no console errors.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/profile",
+          "value": null,
+          "selector": null,
+          "description": "Open /profile",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Allow up to 3000ms for content",
+          "optional": false,
+          "timeout_ms": 3000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "The page logs no console errors",
+          "soft": false
+        },
+        {
+          "kind": "text_not_visible",
+          "target": "loading|please wait|spinner",
+          "value": null,
+          "description": "No loading indicator remains after 3000ms",
+          "soft": false
+        },
+        {
+          "kind": "response_time_under",
+          "target": "*",
+          "value": "3000",
+          "description": "Every request completes within 3000ms",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 33,
+          "column": 11,
+          "symbol": "Profile"
+        },
+        {
+          "file": "src/pages/Profile.tsx",
+          "line": 4,
+          "column": 16,
+          "symbol": "Profile"
+        }
+      ],
+      "rationale": "Profile calls a data hook on mount at src/pages/Profile.tsx:4:16 (Profile).",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "ui",
+        "loading"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-025",
+      "name": "Empty required fields on Send reset link",
+      "category": "validation",
+      "priority": "high",
+      "description": "Submitting Send reset link with every required field empty must be refused.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/forgot-password",
+          "value": null,
+          "selector": null,
+          "description": "Open /forgot-password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Send reset link",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Send reset link",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Send reset link",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_matches",
+          "target": "/forgot-password",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        },
+        {
+          "kind": "no_failed_requests",
+          "target": null,
+          "value": null,
+          "description": "No server error is triggered by invalid input",
+          "soft": true
+        },
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/forgot-password",
+          "value": "4xx",
+          "description": "If the request is sent at all, POST /api/auth/forgot-password is refused by the server",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/ForgotPassword.tsx",
+          "line": 35,
+          "column": 9,
+          "symbol": "ForgotPassword"
+        },
+        {
+          "file": "src/pages/ForgotPassword.tsx",
+          "line": 37,
+          "column": 11,
+          "symbol": "email"
+        }
+      ],
+      "rationale": "Required field(s): email.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "validation"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-026",
+      "name": "Empty required fields on Sign in",
+      "category": "validation",
+      "priority": "high",
+      "description": "Submitting Sign in with every required field empty must be refused.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/",
+          "value": null,
+          "selector": null,
+          "description": "Open /",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Sign in",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Sign in",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_matches",
+          "target": "/",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        },
+        {
+          "kind": "no_failed_requests",
+          "target": null,
+          "value": null,
+          "description": "No server error is triggered by invalid input",
+          "soft": true
+        },
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/login",
+          "value": "4xx",
+          "description": "If the request is sent at all, POST /api/auth/login is refused by the server",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Login.tsx",
+          "line": 30,
+          "column": 7,
+          "symbol": "Login"
+        },
+        {
+          "file": "src/pages/Login.tsx",
+          "line": 32,
+          "column": 9,
+          "symbol": "email"
+        },
+        {
+          "file": "src/pages/Login.tsx",
+          "line": 43,
+          "column": 9,
+          "symbol": "password"
+        }
+      ],
+      "rationale": "Required field(s): email, password.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "validation"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-027",
+      "name": "Empty required fields on Create post",
+      "category": "validation",
+      "priority": "high",
+      "description": "Submitting Create post with every required field empty must be refused.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/posts",
+          "value": null,
+          "selector": null,
+          "description": "Open /posts",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Create post",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Create post",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Create post",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_matches",
+          "target": "/posts",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        },
+        {
+          "kind": "no_failed_requests",
+          "target": null,
+          "value": null,
+          "description": "No server error is triggered by invalid input",
+          "soft": true
+        },
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/posts",
+          "value": "4xx",
+          "description": "If the request is sent at all, POST /api/posts is refused by the server",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Posts.tsx",
+          "line": 57,
+          "column": 7,
+          "symbol": "Posts"
+        },
+        {
+          "file": "src/pages/Posts.tsx",
+          "line": 59,
+          "column": 9,
+          "symbol": "title"
+        },
+        {
+          "file": "src/pages/Posts.tsx",
+          "line": 70,
+          "column": 9,
+          "symbol": "body"
+        }
+      ],
+      "rationale": "Required field(s): title, body.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "validation"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-028",
+      "name": "Empty required fields on Save changes",
+      "category": "validation",
+      "priority": "high",
+      "description": "Submitting Save changes with every required field empty must be refused.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/profile",
+          "value": null,
+          "selector": null,
+          "description": "Open /profile",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Save changes",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Save changes",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Save changes",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_matches",
+          "target": "/profile",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        },
+        {
+          "kind": "no_failed_requests",
+          "target": null,
+          "value": null,
+          "description": "No server error is triggered by invalid input",
+          "soft": true
+        },
+        {
+          "kind": "network_status_range",
+          "target": "PUT /api/profile",
+          "value": "4xx",
+          "description": "If the request is sent at all, PUT /api/profile is refused by the server",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Profile.tsx",
+          "line": 36,
+          "column": 7,
+          "symbol": "Profile"
+        },
+        {
+          "file": "src/pages/Profile.tsx",
+          "line": 38,
+          "column": 9,
+          "symbol": "name"
+        },
+        {
+          "file": "src/pages/Profile.tsx",
+          "line": 48,
+          "column": 9,
+          "symbol": "email"
+        }
+      ],
+      "rationale": "Required field(s): name, email.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "validation"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-029",
+      "name": "Password mismatch on Create account",
+      "category": "validation",
+      "priority": "high",
+      "description": "'password' and 'confirmPassword' differ, so Create account must refuse the submission and say why.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/register",
+          "value": null,
+          "selector": null,
+          "description": "Open /register",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Full name",
+          "value": "{{random_name}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Full name",
+            "label": "Full name",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"name\"]",
+            "xpath": null
+          },
+          "description": "Enter Full name",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{random_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": "you@example.com",
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Password",
+            "label": "Password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"password\"]",
+            "xpath": null
+          },
+          "description": "Enter Password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Confirm password",
+          "value": "{{random_string}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Confirm password",
+            "label": "Confirm password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"confirmPassword\"]",
+            "xpath": null
+          },
+          "description": "Enter Confirm password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Create account",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Create account",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Create account",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_matches",
+          "target": "/register",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        },
+        {
+          "kind": "no_failed_requests",
+          "target": null,
+          "value": null,
+          "description": "No server error is triggered by invalid input",
+          "soft": true
+        },
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/register",
+          "value": "4xx",
+          "description": "If the request is sent at all, POST /api/auth/register is refused by the server",
+          "soft": true
+        },
+        {
+          "kind": "text_visible",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "value": null,
+          "description": "A validation message explains the mismatch",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Register.tsx",
+          "line": 31,
+          "column": 7,
+          "symbol": "Register"
+        }
+      ],
+      "rationale": "The form has a password field 'password' and a confirmation field 'confirmPassword', so they must be compared.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "validation"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-030",
+      "name": "Empty required fields on Reset password",
+      "category": "validation",
+      "priority": "high",
+      "description": "Submitting Reset password with every required field empty must be refused.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/reset-password",
+          "value": null,
+          "selector": null,
+          "description": "Open /reset-password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Reset password",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Reset password",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Reset password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_matches",
+          "target": "/reset-password",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        },
+        {
+          "kind": "no_failed_requests",
+          "target": null,
+          "value": null,
+          "description": "No server error is triggered by invalid input",
+          "soft": true
+        },
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/reset-password",
+          "value": "4xx",
+          "description": "If the request is sent at all, POST /api/auth/reset-password is refused by the server",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/ResetPassword.tsx",
+          "line": 35,
+          "column": 9,
+          "symbol": "ResetPassword"
+        },
+        {
+          "file": "src/pages/ResetPassword.tsx",
+          "line": 37,
+          "column": 11,
+          "symbol": "password"
+        },
+        {
+          "file": "src/pages/ResetPassword.tsx",
+          "line": 48,
+          "column": 11,
+          "symbol": "confirmPassword"
+        }
+      ],
+      "rationale": "Required field(s): password, confirmPassword.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "validation"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-031",
+      "name": "Password mismatch on Reset password",
+      "category": "validation",
+      "priority": "high",
+      "description": "'password' and 'confirmPassword' differ, so Reset password must refuse the submission and say why.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/reset-password",
+          "value": null,
+          "selector": null,
+          "description": "Open /reset-password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "New password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "New password",
+            "label": "New password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"password\"]",
+            "xpath": null
+          },
+          "description": "Enter New password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Confirm new password",
+          "value": "{{random_string}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Confirm new password",
+            "label": "Confirm new password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"confirmPassword\"]",
+            "xpath": null
+          },
+          "description": "Enter Confirm new password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Reset password",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Reset password",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Reset password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_matches",
+          "target": "/reset-password",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        },
+        {
+          "kind": "no_failed_requests",
+          "target": null,
+          "value": null,
+          "description": "No server error is triggered by invalid input",
+          "soft": true
+        },
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/reset-password",
+          "value": "4xx",
+          "description": "If the request is sent at all, POST /api/auth/reset-password is refused by the server",
+          "soft": true
+        },
+        {
+          "kind": "text_visible",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "value": null,
+          "description": "A validation message explains the mismatch",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/ResetPassword.tsx",
+          "line": 35,
+          "column": 9,
+          "symbol": "ResetPassword"
+        }
+      ],
+      "rationale": "The form has a password field 'password' and a confirmation field 'confirmPassword', so they must be compared.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "validation"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-032",
+      "name": "Reset password with invalid new password",
+      "category": "validation",
+      "priority": "high",
+      "description": "Test that the application prevents resetting a password with a weak password.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/reset-password",
+          "value": null,
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "New password",
+          "value": "{{weak_password}}",
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Confirm new password",
+          "value": "{{weak_password}}",
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Submit",
+          "value": null,
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "text_visible",
+          "target": "Password must be at least 8 characters long.",
+          "value": null,
+          "description": "The application displays an error message indicating that the new password is too weak.",
+          "soft": false
+        }
+      ],
+      "source_refs": [],
+      "rationale": "This test is necessary to ensure that the application enforces password strength requirements.",
+      "generated_by": "ai",
+      "confidence": "possible",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "ai"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-033",
+      "name": "Create account with existing email",
+      "category": "validation",
+      "priority": "high",
+      "description": "Test that the application prevents creating an account with an email address that is already in use.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/register",
+          "value": null,
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{test_email}}",
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Full name",
+          "value": "{{random_name}}",
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Password",
+          "value": "{{random_password}}",
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Confirm password",
+          "value": "{{random_password}}",
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Submit",
+          "value": null,
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "text_visible",
+          "target": "Email address is already in use.",
+          "value": null,
+          "description": "The application displays an error message indicating that the email address is already in use.",
+          "soft": false
+        }
+      ],
+      "source_refs": [],
+      "rationale": "This test is necessary to ensure that the application prevents duplicate email addresses.",
+      "generated_by": "ai",
+      "confidence": "possible",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "ai"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-034",
+      "name": "Forgot password with invalid email",
+      "category": "validation",
+      "priority": "high",
+      "description": "Test that the application prevents sending a password reset link to an invalid email address.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/forgot-password",
+          "value": null,
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{invalid_email}}",
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Send reset link",
+          "value": null,
+          "selector": null,
+          "description": null,
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "text_visible",
+          "target": "Invalid email address.",
+          "value": null,
+          "description": "The application displays an error message indicating that the email address is invalid.",
+          "soft": false
+        }
+      ],
+      "source_refs": [],
+      "rationale": "This test is necessary to ensure that the application prevents sending password reset links to invalid email addresses.",
+      "generated_by": "ai",
+      "confidence": "possible",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "ai"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-035",
+      "name": "Reset password",
+      "category": "authentication",
+      "priority": "medium",
+      "description": "Complete the reset password flow and confirm the request succeeds.",
+      "preconditions": [
+        {
+          "kind": "signed_out",
+          "detail": null,
+          "account": null
+        }
+      ],
+      "steps": [
+        {
+          "action": "clear_session",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Start signed out",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/reset-password",
+          "value": null,
+          "selector": null,
+          "description": "Open /reset-password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "New password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "New password",
+            "label": "New password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"password\"]",
+            "xpath": null
+          },
+          "description": "Enter New password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Confirm new password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Confirm new password",
+            "label": "Confirm new password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"confirmPassword\"]",
+            "xpath": null
+          },
+          "description": "Enter Confirm new password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Reset password",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Reset password",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Reset password",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/reset-password",
+          "value": "2xx",
+          "description": "POST /api/auth/reset-password succeeds",
+          "soft": false
+        },
+        {
+          "kind": "text_not_visible",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "value": null,
+          "description": "No error message is shown",
+          "soft": false
+        },
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "The flow logs no console errors",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/ResetPassword.tsx",
+          "line": 35,
+          "column": 9,
+          "symbol": "ResetPassword"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 66,
+          "column": 10,
+          "symbol": "resetPassword"
+        }
+      ],
+      "rationale": "A reset password route (/reset-password) renders a form submitting to POST /api/auth/reset-password.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": true,
+      "requires_credentials": false,
+      "workflow_id": "wf:auth:reset_password",
+      "tags": [
+        "auth"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-036",
+      "name": "Unknown route shows a not-found page",
+      "category": "error_handling",
+      "priority": "medium",
+      "description": "A URL that matches no route must render a not-found page.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/webqa-nonexistent-route-check",
+          "value": null,
+          "selector": null,
+          "description": "Open a URL that cannot exist",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "text_visible",
+          "target": "not found|404|does not exist|no such page",
+          "value": null,
+          "description": "A not-found message is shown",
+          "soft": false
+        },
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "The not-found page logs no console errors",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 20,
+          "column": 11,
+          "symbol": "Login"
+        }
+      ],
+      "rationale": "The application defines client-side routes, so unmatched URLs must be handled.",
+      "generated_by": "deterministic",
+      "confidence": "likely",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "errors"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-037",
+      "name": "Network failure on Send reset link is reported",
+      "category": "error_handling",
+      "priority": "medium",
+      "description": "With the network down, submitting Send reset link must show the user an error rather than failing silently or hanging.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/forgot-password",
+          "value": null,
+          "selector": null,
+          "description": "Open /forgot-password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{random_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": "you@example.com",
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "set_network",
+          "target": null,
+          "value": "offline",
+          "selector": null,
+          "description": "Disconnect the network",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Send reset link",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Send reset link",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Send reset link",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 2000
+        },
+        {
+          "action": "set_network",
+          "target": null,
+          "value": "online",
+          "selector": null,
+          "description": "Restore the network",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "text_visible",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "value": null,
+          "description": "An error message is shown to the user",
+          "soft": false
+        },
+        {
+          "kind": "url_matches",
+          "target": "/forgot-password",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/ForgotPassword.tsx",
+          "line": 35,
+          "column": 9,
+          "symbol": "ForgotPassword"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 59,
+          "column": 10,
+          "symbol": "requestPasswordReset"
+        }
+      ],
+      "rationale": "Send reset link submits POST /api/auth/forgot-password; its failure path is only reachable by making the request fail.",
+      "generated_by": "deterministic",
+      "confidence": "likely",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "errors",
+        "network"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-038",
+      "name": "Network failure on Sign in is reported",
+      "category": "error_handling",
+      "priority": "medium",
+      "description": "With the network down, submitting Sign in must show the user an error rather than failing silently or hanging.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/",
+          "value": null,
+          "selector": null,
+          "description": "Open /",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{random_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": "you@example.com",
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Password",
+            "label": "Password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"password\"]",
+            "xpath": null
+          },
+          "description": "Enter Password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "set_network",
+          "target": null,
+          "value": "offline",
+          "selector": null,
+          "description": "Disconnect the network",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Sign in",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Sign in",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 2000
+        },
+        {
+          "action": "set_network",
+          "target": null,
+          "value": "online",
+          "selector": null,
+          "description": "Restore the network",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "text_visible",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "value": null,
+          "description": "An error message is shown to the user",
+          "soft": false
+        },
+        {
+          "kind": "url_matches",
+          "target": "/",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Login.tsx",
+          "line": 30,
+          "column": 7,
+          "symbol": "Login"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 39,
+          "column": 10,
+          "symbol": "login"
+        }
+      ],
+      "rationale": "Sign in submits POST /api/auth/login; its failure path is only reachable by making the request fail.",
+      "generated_by": "deterministic",
+      "confidence": "likely",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "errors",
+        "network"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-039",
+      "name": "Network failure on Create post is reported",
+      "category": "error_handling",
+      "priority": "medium",
+      "description": "With the network down, submitting Create post must show the user an error rather than failing silently or hanging.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/posts",
+          "value": null,
+          "selector": null,
+          "description": "Open /posts",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Title",
+          "value": "{{random_text}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Title",
+            "label": "Title",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"title\"]",
+            "xpath": null
+          },
+          "description": "Enter Title",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Body",
+          "value": "{{random_text}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Body",
+            "label": "Body",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"body\"]",
+            "xpath": null
+          },
+          "description": "Enter Body",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "set_network",
+          "target": null,
+          "value": "offline",
+          "selector": null,
+          "description": "Disconnect the network",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Create post",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Create post",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Create post",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 2000
+        },
+        {
+          "action": "set_network",
+          "target": null,
+          "value": "online",
+          "selector": null,
+          "description": "Restore the network",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "text_visible",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "value": null,
+          "description": "An error message is shown to the user",
+          "soft": false
+        },
+        {
+          "kind": "url_matches",
+          "target": "/posts",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Posts.tsx",
+          "line": 57,
+          "column": 7,
+          "symbol": "Posts"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 81,
+          "column": 10,
+          "symbol": "createPost"
+        }
+      ],
+      "rationale": "Create post submits POST /api/posts; its failure path is only reachable by making the request fail.",
+      "generated_by": "deterministic",
+      "confidence": "likely",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "errors",
+        "network"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-040",
+      "name": "Network failure on Save changes is reported",
+      "category": "error_handling",
+      "priority": "medium",
+      "description": "With the network down, submitting Save changes must show the user an error rather than failing silently or hanging.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/profile",
+          "value": null,
+          "selector": null,
+          "description": "Open /profile",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Full name",
+          "value": "{{random_name}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Full name",
+            "label": "Full name",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"name\"]",
+            "xpath": null
+          },
+          "description": "Enter Full name",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{random_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "set_network",
+          "target": null,
+          "value": "offline",
+          "selector": null,
+          "description": "Disconnect the network",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Save changes",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Save changes",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Save changes",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 2000
+        },
+        {
+          "action": "set_network",
+          "target": null,
+          "value": "online",
+          "selector": null,
+          "description": "Restore the network",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "text_visible",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "value": null,
+          "description": "An error message is shown to the user",
+          "soft": false
+        },
+        {
+          "kind": "url_matches",
+          "target": "/profile",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Profile.tsx",
+          "line": 36,
+          "column": 7,
+          "symbol": "Profile"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 98,
+          "column": 10,
+          "symbol": "updateProfile"
+        }
+      ],
+      "rationale": "Save changes submits PUT /api/profile; its failure path is only reachable by making the request fail.",
+      "generated_by": "deterministic",
+      "confidence": "likely",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "errors",
+        "network"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-041",
+      "name": "Network failure on Create account is reported",
+      "category": "error_handling",
+      "priority": "medium",
+      "description": "With the network down, submitting Create account must show the user an error rather than failing silently or hanging.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/register",
+          "value": null,
+          "selector": null,
+          "description": "Open /register",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Full name",
+          "value": "{{random_name}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Full name",
+            "label": "Full name",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"name\"]",
+            "xpath": null
+          },
+          "description": "Enter Full name",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{random_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": "you@example.com",
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Password",
+            "label": "Password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"password\"]",
+            "xpath": null
+          },
+          "description": "Enter Password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Confirm password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Confirm password",
+            "label": "Confirm password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"confirmPassword\"]",
+            "xpath": null
+          },
+          "description": "Enter Confirm password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "set_network",
+          "target": null,
+          "value": "offline",
+          "selector": null,
+          "description": "Disconnect the network",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Create account",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Create account",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Create account",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 2000
+        },
+        {
+          "action": "set_network",
+          "target": null,
+          "value": "online",
+          "selector": null,
+          "description": "Restore the network",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "text_visible",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "value": null,
+          "description": "An error message is shown to the user",
+          "soft": false
+        },
+        {
+          "kind": "url_matches",
+          "target": "/register",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Register.tsx",
+          "line": 31,
+          "column": 7,
+          "symbol": "Register"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 46,
+          "column": 10,
+          "symbol": "register"
+        }
+      ],
+      "rationale": "Create account submits POST /api/auth/register; its failure path is only reachable by making the request fail.",
+      "generated_by": "deterministic",
+      "confidence": "likely",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "errors",
+        "network"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-042",
+      "name": "Network failure on Reset password is reported",
+      "category": "error_handling",
+      "priority": "medium",
+      "description": "With the network down, submitting Reset password must show the user an error rather than failing silently or hanging.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/reset-password",
+          "value": null,
+          "selector": null,
+          "description": "Open /reset-password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "New password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "New password",
+            "label": "New password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"password\"]",
+            "xpath": null
+          },
+          "description": "Enter New password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Confirm new password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Confirm new password",
+            "label": "Confirm new password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"confirmPassword\"]",
+            "xpath": null
+          },
+          "description": "Enter Confirm new password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "set_network",
+          "target": null,
+          "value": "offline",
+          "selector": null,
+          "description": "Disconnect the network",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Reset password",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Reset password",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Reset password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 2000
+        },
+        {
+          "action": "set_network",
+          "target": null,
+          "value": "online",
+          "selector": null,
+          "description": "Restore the network",
+          "optional": false,
+          "timeout_ms": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "text_visible",
+          "target": "error|invalid|required|failed|incorrect|must be|cannot|unable|try again",
+          "value": null,
+          "description": "An error message is shown to the user",
+          "soft": false
+        },
+        {
+          "kind": "url_matches",
+          "target": "/reset-password",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/ResetPassword.tsx",
+          "line": 35,
+          "column": 9,
+          "symbol": "ResetPassword"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 66,
+          "column": 10,
+          "symbol": "resetPassword"
+        }
+      ],
+      "rationale": "Reset password submits POST /api/auth/reset-password; its failure path is only reachable by making the request fail.",
+      "generated_by": "deterministic",
+      "confidence": "likely",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "errors",
+        "network"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-043",
+      "name": "Delete via Delete",
+      "category": "functional",
+      "priority": "medium",
+      "description": "Clicking Delete must issue DELETE /api/posts/:id and succeed.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/posts",
+          "value": null,
+          "selector": null,
+          "description": "Open /posts",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Let the list load",
+          "optional": false,
+          "timeout_ms": 2000
+        },
+        {
+          "action": "click",
+          "target": "Delete",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Delete",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": "Delete",
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Delete",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1500
+        }
+      ],
+      "expected": [
+        {
+          "kind": "network_request_made",
+          "target": "DELETE /api/posts/:id",
+          "value": null,
+          "description": "The delete request is actually sent",
+          "soft": false
+        },
+        {
+          "kind": "network_status_range",
+          "target": "DELETE /api/posts/:id",
+          "value": "2xx",
+          "description": "The delete request succeeds",
+          "soft": false
+        },
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "Deleting logs no console errors",
+          "soft": false
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/components/PostCard.tsx",
+          "line": 14,
+          "column": 7,
+          "symbol": "onDelete"
+        },
+        {
+          "file": "src/api/client.ts",
+          "line": 88,
+          "column": 10,
+          "symbol": "deletePost"
+        }
+      ],
+      "rationale": "Control at src/components/PostCard.tsx:14:7 (onDelete) is traced through the dependency graph to DELETE /api/posts/:id.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": true,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "crud",
+        "delete"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-044",
+      "name": "Navigation across public routes",
+      "category": "ui",
+      "priority": "medium",
+      "description": "Visit all 6 public routes and confirm each renders.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "clear_session",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Start signed out",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/",
+          "value": null,
+          "selector": null,
+          "description": "Open /",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Let it render",
+          "optional": false,
+          "timeout_ms": 800
+        },
+        {
+          "action": "navigate",
+          "target": "/admin",
+          "value": null,
+          "selector": null,
+          "description": "Open /admin",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Let it render",
+          "optional": false,
+          "timeout_ms": 800
+        },
+        {
+          "action": "navigate",
+          "target": "/forgot-password",
+          "value": null,
+          "selector": null,
+          "description": "Open /forgot-password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Let it render",
+          "optional": false,
+          "timeout_ms": 800
+        },
+        {
+          "action": "navigate",
+          "target": "/login",
+          "value": null,
+          "selector": null,
+          "description": "Open /login",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Let it render",
+          "optional": false,
+          "timeout_ms": 800
+        },
+        {
+          "action": "navigate",
+          "target": "/register",
+          "value": null,
+          "selector": null,
+          "description": "Open /register",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Let it render",
+          "optional": false,
+          "timeout_ms": 800
+        },
+        {
+          "action": "navigate",
+          "target": "/reset-password",
+          "value": null,
+          "selector": null,
+          "description": "Open /reset-password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Let it render",
+          "optional": false,
+          "timeout_ms": 800
+        }
+      ],
+      "expected": [
+        {
+          "kind": "no_console_errors",
+          "target": null,
+          "value": null,
+          "description": "No route logs a console error",
+          "soft": false
+        },
+        {
+          "kind": "no_failed_requests",
+          "target": null,
+          "value": null,
+          "description": "No route triggers a failed request",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/App.tsx",
+          "line": 20,
+          "column": 11,
+          "symbol": "Login"
+        },
+        {
+          "file": "src/App.tsx",
+          "line": 50,
+          "column": 11,
+          "symbol": "Admin"
+        },
+        {
+          "file": "src/App.tsx",
+          "line": 23,
+          "column": 11,
+          "symbol": "ForgotPassword"
+        },
+        {
+          "file": "src/App.tsx",
+          "line": 21,
+          "column": 11,
+          "symbol": "Login"
+        },
+        {
+          "file": "src/App.tsx",
+          "line": 22,
+          "column": 11,
+          "symbol": "Register"
+        }
+      ],
+      "rationale": "6 public routes were discovered.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": "wf:ui:navigation",
+      "tags": [
+        "ui",
+        "smoke"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-045",
+      "name": "Invalid email on Send reset link",
+      "category": "validation",
+      "priority": "medium",
+      "description": "A malformed email must be refused by Send reset link.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/forgot-password",
+          "value": null,
+          "selector": null,
+          "description": "Open /forgot-password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{invalid_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": "you@example.com",
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Send reset link",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Send reset link",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Send reset link",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_matches",
+          "target": "/forgot-password",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        },
+        {
+          "kind": "no_failed_requests",
+          "target": null,
+          "value": null,
+          "description": "No server error is triggered by invalid input",
+          "soft": true
+        },
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/forgot-password",
+          "value": "4xx",
+          "description": "If the request is sent at all, POST /api/auth/forgot-password is refused by the server",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/ForgotPassword.tsx",
+          "line": 35,
+          "column": 9,
+          "symbol": "ForgotPassword"
+        },
+        {
+          "file": "src/pages/ForgotPassword.tsx",
+          "line": 37,
+          "column": 11,
+          "symbol": "email"
+        }
+      ],
+      "rationale": "Field 'email' is declared type=email.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "validation"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-046",
+      "name": "Invalid email on Sign in",
+      "category": "validation",
+      "priority": "medium",
+      "description": "A malformed email must be refused by Sign in.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/",
+          "value": null,
+          "selector": null,
+          "description": "Open /",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{invalid_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": "you@example.com",
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Password",
+            "label": "Password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"password\"]",
+            "xpath": null
+          },
+          "description": "Enter Password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Sign in",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Sign in",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_matches",
+          "target": "/",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        },
+        {
+          "kind": "no_failed_requests",
+          "target": null,
+          "value": null,
+          "description": "No server error is triggered by invalid input",
+          "soft": true
+        },
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/login",
+          "value": "4xx",
+          "description": "If the request is sent at all, POST /api/auth/login is refused by the server",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Login.tsx",
+          "line": 30,
+          "column": 7,
+          "symbol": "Login"
+        },
+        {
+          "file": "src/pages/Login.tsx",
+          "line": 32,
+          "column": 9,
+          "symbol": "email"
+        }
+      ],
+      "rationale": "Field 'email' is declared type=email.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "validation"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-047",
+      "name": "Invalid email on Save changes",
+      "category": "validation",
+      "priority": "medium",
+      "description": "A malformed email must be refused by Save changes.",
+      "preconditions": [
+        {
+          "kind": "authenticated",
+          "detail": null,
+          "account": "test_user"
+        }
+      ],
+      "steps": [
+        {
+          "action": "login_as",
+          "target": "test_user",
+          "value": null,
+          "selector": null,
+          "description": "Sign in",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "navigate",
+          "target": "/profile",
+          "value": null,
+          "selector": null,
+          "description": "Open /profile",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Full name",
+          "value": "{{random_name}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Full name",
+            "label": "Full name",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"name\"]",
+            "xpath": null
+          },
+          "description": "Enter Full name",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{invalid_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Save changes",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Save changes",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Save changes",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_matches",
+          "target": "/profile",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        },
+        {
+          "kind": "no_failed_requests",
+          "target": null,
+          "value": null,
+          "description": "No server error is triggered by invalid input",
+          "soft": true
+        },
+        {
+          "kind": "network_status_range",
+          "target": "PUT /api/profile",
+          "value": "4xx",
+          "description": "If the request is sent at all, PUT /api/profile is refused by the server",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Profile.tsx",
+          "line": 36,
+          "column": 7,
+          "symbol": "Profile"
+        },
+        {
+          "file": "src/pages/Profile.tsx",
+          "line": 48,
+          "column": 9,
+          "symbol": "email"
+        }
+      ],
+      "rationale": "Field 'email' is declared type=email.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": true,
+      "workflow_id": null,
+      "tags": [
+        "validation"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-048",
+      "name": "Invalid email on Create account",
+      "category": "validation",
+      "priority": "medium",
+      "description": "A malformed email must be refused by Create account.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/register",
+          "value": null,
+          "selector": null,
+          "description": "Open /register",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Full name",
+          "value": "{{random_name}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Full name",
+            "label": "Full name",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"name\"]",
+            "xpath": null
+          },
+          "description": "Enter Full name",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Email",
+          "value": "{{invalid_email}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Email",
+            "label": "Email",
+            "placeholder": "you@example.com",
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"email\"]",
+            "xpath": null
+          },
+          "description": "Enter Email",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Password",
+            "label": "Password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"password\"]",
+            "xpath": null
+          },
+          "description": "Enter Password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Confirm password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Confirm password",
+            "label": "Confirm password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"confirmPassword\"]",
+            "xpath": null
+          },
+          "description": "Enter Confirm password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Create account",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Create account",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Create account",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_matches",
+          "target": "/register",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        },
+        {
+          "kind": "no_failed_requests",
+          "target": null,
+          "value": null,
+          "description": "No server error is triggered by invalid input",
+          "soft": true
+        },
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/register",
+          "value": "4xx",
+          "description": "If the request is sent at all, POST /api/auth/register is refused by the server",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/Register.tsx",
+          "line": 31,
+          "column": 7,
+          "symbol": "Register"
+        },
+        {
+          "file": "src/pages/Register.tsx",
+          "line": 36,
+          "column": 9,
+          "symbol": "email"
+        }
+      ],
+      "rationale": "Field 'email' is declared type=email.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "validation"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "TEST-049",
+      "name": "Weak password on Reset password",
+      "category": "validation",
+      "priority": "medium",
+      "description": "A password shorter than the declared minimum of 8 characters must be refused.",
+      "preconditions": [],
+      "steps": [
+        {
+          "action": "navigate",
+          "target": "/reset-password",
+          "value": null,
+          "selector": null,
+          "description": "Open /reset-password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "New password",
+          "value": "{{weak_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "New password",
+            "label": "New password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"password\"]",
+            "xpath": null
+          },
+          "description": "Enter New password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "fill",
+          "target": "Confirm new password",
+          "value": "{{random_password}}",
+          "selector": {
+            "role": "textbox",
+            "name": "Confirm new password",
+            "label": "Confirm new password",
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": "[name=\"confirmPassword\"]",
+            "xpath": null
+          },
+          "description": "Enter Confirm new password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "click",
+          "target": "Reset password",
+          "value": null,
+          "selector": {
+            "role": "button",
+            "name": "Reset password",
+            "label": null,
+            "placeholder": null,
+            "test_id": null,
+            "text": null,
+            "css": null,
+            "xpath": null
+          },
+          "description": "Click Reset password",
+          "optional": false,
+          "timeout_ms": null
+        },
+        {
+          "action": "wait",
+          "target": null,
+          "value": null,
+          "selector": null,
+          "description": "Settle",
+          "optional": false,
+          "timeout_ms": 1000
+        }
+      ],
+      "expected": [
+        {
+          "kind": "url_matches",
+          "target": "/reset-password",
+          "value": null,
+          "description": "The browser stays on the form",
+          "soft": false
+        },
+        {
+          "kind": "no_failed_requests",
+          "target": null,
+          "value": null,
+          "description": "No server error is triggered by invalid input",
+          "soft": true
+        },
+        {
+          "kind": "network_status_range",
+          "target": "POST /api/auth/reset-password",
+          "value": "4xx",
+          "description": "If the request is sent at all, POST /api/auth/reset-password is refused by the server",
+          "soft": true
+        }
+      ],
+      "source_refs": [
+        {
+          "file": "src/pages/ResetPassword.tsx",
+          "line": 35,
+          "column": 9,
+          "symbol": "ResetPassword"
+        },
+        {
+          "file": "src/pages/ResetPassword.tsx",
+          "line": 37,
+          "column": 11,
+          "symbol": "password"
+        }
+      ],
+      "rationale": "Field 'password' declares minLength=8.",
+      "generated_by": "deterministic",
+      "confidence": "confirmed",
+      "destructive": false,
+      "requires_credentials": false,
+      "workflow_id": null,
+      "tags": [
+        "validation"
+      ],
+      "enabled": true
+    }
+  ],
+  "notes": []
+}

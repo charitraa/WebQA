@@ -1,0 +1,11 @@
+# WebQA run artefacts -- generated, never commit these.
+database.sqlite
+database.sqlite-journal
+database.sqlite-wal
+database.sqlite-shm
+screenshots/
+traces/
+evidence/
+reports/
+memory/
+*.log
