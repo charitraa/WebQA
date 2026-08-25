@@ -36,6 +36,15 @@ class RunRecord:
 
 
 @dataclass
+class LastOutcome:
+    """The most recent recorded outcome of one test, and where it came from."""
+
+    outcome: str
+    run_id: str
+    name: str = ""
+
+
+@dataclass
 class ResultRecord:
     """One test's outcome in one run."""
 
@@ -141,6 +150,27 @@ class RunRepository:
         if row is None:
             return {}
         return {result.test_id: result.outcome for result in row.results}
+
+    def last_known_outcomes(self, limit_runs: int = 50) -> dict[str, LastOutcome]:
+        """How each test did the last time it ran, across recent runs.
+
+        The previous *run* is not the same thing as what was previously known:
+        a test skipped in the last run may have failed in the one before, and
+        that is still the last thing observed about it.
+        """
+        rows = self.session.scalars(
+            select(RunRow).order_by(RunRow.id.desc()).limit(limit_runs)
+        ).all()
+        known: dict[str, LastOutcome] = {}
+        for run in rows:
+            for result in run.results:
+                known.setdefault(
+                    result.test_id,
+                    LastOutcome(
+                        outcome=result.outcome, run_id=run.run_id, name=result.name
+                    ),
+                )
+        return known
 
     def outcomes_in(self, run_id: str) -> dict[str, str]:
         row = self.session.scalars(select(RunRow).where(RunRow.run_id == run_id)).first()

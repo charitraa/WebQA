@@ -54,6 +54,7 @@ def _register_commands() -> None:
         init,
         pending,
         plan,
+        regression,
         report,
         scan,
         status,
@@ -64,6 +65,7 @@ def _register_commands() -> None:
     scan.register(app)
     plan.register(app)
     test.register(app)
+    regression.register(app)
     bugs.register(app)
     report.register(app)
     history.register(app)

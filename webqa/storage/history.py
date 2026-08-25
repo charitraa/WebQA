@@ -14,7 +14,12 @@ from webqa.config.models import WebQAConfig
 from webqa.reports.models import BugCollection
 from webqa.storage.database import Database, StorageError, open_database
 from webqa.storage.repositories.bugs import BugHistory, BugRepository
-from webqa.storage.repositories.runs import ResultRecord, RunRecord, RunRepository
+from webqa.storage.repositories.runs import (
+    LastOutcome,
+    ResultRecord,
+    RunRecord,
+    RunRepository,
+)
 from webqa.util.logging import get_logger
 
 log = get_logger("storage.history")
@@ -114,6 +119,19 @@ class History:
                 )
             )
         return changes
+
+    def last_known_outcomes(self, limit_runs: int = 50) -> dict[str, LastOutcome]:
+        """How each test did the last time it ran."""
+        return self._read(
+            lambda session: RunRepository(session).last_known_outcomes(limit_runs),
+            default={},
+        )
+
+    def outcomes_in(self, run_id: str) -> dict[str, str]:
+        """How each test did in one specific run."""
+        return self._read(
+            lambda session: RunRepository(session).outcomes_in(run_id), default={}
+        )
 
     def recent_runs(self, limit: int = 20) -> list[RunRecord]:
         return self._read(lambda session: RunRepository(session).recent(limit), default=[])
