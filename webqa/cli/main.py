@@ -48,12 +48,25 @@ def _register_commands() -> None:
     ``webqa.cli.commands.pending`` and say so explicitly when run, rather than
     pretending to work.
     """
-    from webqa.cli.commands import init, pending, plan, scan, status, test
+    from webqa.cli.commands import (
+        bugs,
+        history,
+        init,
+        pending,
+        plan,
+        report,
+        scan,
+        status,
+        test,
+    )
 
     init.register(app)
     scan.register(app)
     plan.register(app)
     test.register(app)
+    bugs.register(app)
+    report.register(app)
+    history.register(app)
     status.register(app)
     pending.register(app)
 

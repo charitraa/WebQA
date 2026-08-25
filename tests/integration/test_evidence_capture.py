@@ -221,6 +221,37 @@ def test_a_trace_is_kept_for_a_failure_and_dropped_for_a_pass(
     assert not list(browser_config.traces_dir.rglob("*.zip"))
 
 
+# -- failure analysis ------------------------------------------------------
+
+
+def test_a_failure_is_investigated_and_the_bundle_records_it(
+    executor, browser_config
+) -> None:
+    result = executor.run([FAILING_TEST]).results[0]
+    assert result.outcome is Outcome.FAILED
+
+    assert result.analysis is not None
+    kinds = [signal.kind.value for signal in result.analysis.signals]
+    assert "http_error" in kinds
+
+    # No project was scanned, so no source claim may be made.
+    assert not result.analysis.analysis_available
+    cause = result.analysis.primary()
+    assert cause.confidence.value == "unknown"
+    assert not cause.sources
+
+    manifest = json.loads((bundle_dir(browser_config, result) / MANIFEST_NAME).read_text())
+    assert manifest["analysis"]["signals"]
+    assert manifest["analysis"]["causes"][0]["confidence"] == "unknown"
+
+
+def test_a_passing_test_is_not_investigated(executor) -> None:
+    result = executor.run([PASSING_TEST]).results[0]
+
+    assert result.outcome is Outcome.PASSED
+    assert result.analysis is None
+
+
 # -- storage and cookies ---------------------------------------------------
 
 

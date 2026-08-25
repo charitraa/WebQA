@@ -13,6 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from webqa.debugger.models import FailureAnalysis
 from webqa.tests.models import TestCategory
 
 
@@ -53,6 +54,11 @@ class ExpectationResult(BaseModel):
     #: What was actually observed. Empty only when nothing could be observed.
     observed: str = ""
     expected: str = ""
+    #: The expectation's own subject -- ``POST /api/x``, a storage key, a text
+    #: fragment. Carried through so failure analysis works from the structured
+    #: value rather than re-parsing the description.
+    target: str | None = None
+    value: str | None = None
 
     @property
     def counts_against(self) -> bool:
@@ -115,6 +121,10 @@ class TestResult(BaseModel):
     evidence_dir: str | None = None
     #: Cookie names present at the end. Values are never recorded.
     cookies: list[str] = Field(default_factory=list)
+
+    #: What the debugger concluded about this failure. ``None`` when the test
+    #: passed, or when no analysis was run.
+    analysis: FailureAnalysis | None = None
 
     #: Why a test was skipped, or what broke when it errored.
     message: str = ""

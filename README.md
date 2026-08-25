@@ -31,9 +31,9 @@ WebQA is being built in phases. This is what works today.
 | 2 | `webqa plan` — structured test generation, AI provider abstraction | **Done** |
 | 3 | `webqa test` — Playwright execution, assertions, safety gate | **Done** |
 | 4 | Browser observation — DOM, console, network, screenshots, traces, evidence bundles | **Done** |
-| 5 | Failure analysis | Not started |
-| 6 | Bug reports | Not started |
-| 7 | Test history | Not started |
+| 5 | Failure analysis — signals, source mapping, root cause with confidence | **Done** |
+| 6 | Bug reports — deduplicated, stable ids, Markdown/HTML/JSON reports | **Done** |
+| 7 | Test history — runs, results, bug sightings, change detection | **Done** |
 | 8 | Regression testing | Not started |
 | 9 | AI fixing | Not started |
 | 10 | More frameworks and AI providers | Not started |
@@ -136,6 +136,9 @@ webqa scan --routes --forms --apis
 | `webqa scan` | Analyse the source and cache the result in `.webqa/memory/analysis.json`. |
 | `webqa plan` | Generate a structured test plan into `.webqa/tests/plan.json`. |
 | `webqa test` | Run the plan in a real Chromium browser and report verdicts. |
+| `webqa bugs` | List the defects the last run found, deduplicated and ranked. |
+| `webqa report` | Write the run up as Markdown, HTML and JSON. |
+| `webqa history` | Show recorded runs, or one test's or bug's history. |
 | `webqa status` | Show configuration, credentials availability and analysis freshness. |
 
 Global flags: `--verbose` for debug logging, `--version`, `-h/--help`.
@@ -295,6 +298,9 @@ documented bug and nothing spurious:
 | Delete request never sent | Handler references an undefined variable (BUG-F) |
 | Logout errors: no "Sign out" control | Cascade of BUG-G — the crash unmounts the navbar |
 
+Those nine failures become **eight** bug reports: two tests fail on the same
+Dashboard crash, and one defect is one bug however many tests trip over it.
+
 #### Evidence for every failure
 
 Each of those nine failures leaves a directory holding what it was judged on:
@@ -324,8 +330,111 @@ PAGEERROR [http://localhost:5173/src/pages/Dashboard.tsx:46:29]:
     at Dashboard (http://localhost:5173/src/pages/Dashboard.tsx:46:29)
 ```
 
-That line is recorded as an observation — the browser said it. Turning it into
-a named root cause is phase 5's job, and is not claimed here.
+#### Root cause for every failure
+
+Each failure is then investigated against the source, and every claim carries
+the strength of its evidence. This is the whole run's analysis on the demo
+app — nine failures, nine explanations:
+
+```
+TEST-005  /admin renders without a route guard                          confirmed
+          src/App.tsx:50 (Admin)
+TEST-006  GET /api/admin/users has no authentication check              confirmed
+          server.mjs:222
+TEST-009  the request body does not match the handler:                  likely
+          client sends {userEmail}, the handler reads {email}
+          src/api/client.ts:59 (requestPasswordReset) · server.mjs:153
+TEST-010  'Sign out' exists in source but did not render                possible
+          src/components/Navbar.tsx:24 (handleSignOut)
+TEST-012  the server implements GET, PATCH for /api/profile, not PUT    confirmed
+          src/api/client.ts:98 (updateProfile) · server.mjs:206
+TEST-014  src/pages/Dashboard.tsx:46 threw: Cannot read properties      confirmed
+          of undefined (reading 'theme')
+          src/pages/Dashboard.tsx:46 (Dashboard)
+TEST-025  the form at /register accepted input the test made invalid    possible
+          src/pages/Register.tsx:31 (Register)
+TEST-036  the handler did not reach DELETE /api/posts/:id               likely
+          src/pages/Posts.tsx (handleDelete)
+```
+
+Those map one-to-one onto BUGS.md, and the labels are load-bearing.
+`confirmed` means the browser observed it and the source says the same thing —
+the line at `Dashboard.tsx:46` really does read `user.preferences.theme`.
+`likely` on TEST-009 is one step short: the fields the client sent were
+observed, but the fields the handler reads came from a text scan rather than a
+parser. `possible` on TEST-025 is honest about its limit — WebQA can see the
+form accepted a mismatched password, not which check should have rejected it.
+
+Nothing is left as a shrug: a signal no rule explains is reported as
+`unknown`, with what was observed and what was expected.
+See [docs/failure-analysis.md](docs/failure-analysis.md).
+
+### `webqa bugs`
+
+Every failure becomes a bug report, recorded automatically at the end of a
+run. Three tests failing on the same crash are one bug seen three times, and a
+bug keeps its number between runs.
+
+| Flag | Meaning |
+|------|---------|
+| `--id` | Show one bug in full, e.g. `--id BUG-003`. |
+| `--severity` / `-s` | Only bugs of this severity. |
+| `--all` | Include bugs the latest run did not reproduce. |
+| `--json` | Machine-readable. |
+
+```
+Bug      Severity  Title                                        Confidence  Tests
+BUG-001  critical  /admin renders without a route guard         confirmed   TEST-005
+BUG-002  critical  GET /api/admin/users has no auth check       confirmed   TEST-006
+BUG-003  high      The server implements GET, PATCH for         confirmed   TEST-012
+                   /api/profile, not PUT
+BUG-004  high      src/pages/Dashboard.tsx:46 threw: Cannot     confirmed   TEST-014,
+                   read properties of undefined                             TEST-018
+```
+
+Severity comes from the root cause, raised a level when an authorization test
+was the one that failed. A failure nothing explained is still a bug — with
+confidence `unknown`, not an invented cause.
+
+### `webqa report`
+
+| Flag | Meaning |
+|------|---------|
+| `--format` / `-f` | `md`, `html`, `json`, or `all` (the default). |
+| `--output` / `-o` | Write somewhere other than `.webqa/reports/`. |
+| `--stdout` | Print instead of writing a file. |
+
+The HTML report is one self-contained file — no CDN, no external stylesheet —
+with screenshots linked relative to it, so it opens offline and can be
+attached to a ticket. See [docs/bug-reports.md](docs/bug-reports.md).
+
+### `webqa history`
+
+Every run is recorded in `.webqa/database.sqlite`, so WebQA can answer what
+changed. At the end of a run:
+
+```
+Since the previous run
+  FIXED TEST-006 Admin API /api/admin/users requires authentication (was failed)
+```
+
+| Flag | Meaning |
+|------|---------|
+| `--test` / `-t` | One test's outcomes over time, with the cause recorded at the time. |
+| `--bug` / `-b` | When a bug was seen, and the run it stopped reproducing in. |
+| `--limit` / `-n` | How many entries to show. |
+| `--json` | Machine-readable. |
+
+```
+Run              When              Pass  Fail  Error  Skip  Commit
+20260825-134715  2026-08-25 13:47     4     1      0     0  a406d7e7
+20260825-134629  2026-08-25 13:46     3     2      0     0  a406d7e7
+```
+
+Only tests present in both runs are compared: a test that did not run last
+time has nothing to be compared against. Evidence is not copied into the
+database — history records where each bundle is. Set `WEBQA_DATABASE_URL` to
+use PostgreSQL instead. See [docs/history.md](docs/history.md).
 
 ---
 
@@ -461,7 +570,10 @@ Documentation:
 - [Architecture](docs/architecture.md) — module layout and the scan pipeline
 - [Configuration](docs/configuration.md) — every option
 - [Test generation](docs/test-generation.md) — what gets generated and why
-- [Browser testing](docs/browser-testing.md) — execution, selectors, isolation
+- [Browser testing](docs/browser-testing.md) — execution, selectors, isolation, evidence
+- [Failure analysis](docs/failure-analysis.md) — signals, source mapping, confidence
+- [Bug reports](docs/bug-reports.md) — grouping, severity, stable ids, report formats
+- [Test history](docs/history.md) — what is remembered, and what it can answer
 - [AI providers](docs/ai-providers.md) — setup and proposal validation
 - [Security](docs/security.md) — defaults, credentials and redaction
 
@@ -480,9 +592,10 @@ Known and deliberate, as of phase 4:
 - Cross-file API client wrappers are resolved within a file, not across files.
 - AI-proposed tests are hypotheses (`POSSIBLE` confidence) until a browser
   runs them.
-- Evidence records what the browser reported. Stack frames in a bundle are
-  browser URLs, not project files; resolving them through source maps and the
-  dependency graph is phase 5.
+- Root-cause rules cover the failure shapes the analyzer can reason about.
+  Anything else is reported as `unknown` rather than guessed at.
+- A backend handler's body is read with text patterns, not a parser, so any
+  claim resting on it is capped at `likely`.
 - A stuck-loading defect can be masked by a crash on the same page: if the
   component throws during render, its fetch never starts.
 - Everything from phase 5 onward is not built yet.
@@ -491,9 +604,8 @@ Known and deliberate, as of phase 4:
 
 ## Roadmap
 
-Phases 5–10 in the table at the top, in order. Failure analysis next —
-mapping the evidence a failure already carries back to the source responsible
-— then bug reports and test history.
+Phases 8–10 in the table at the top, in order. Regression runs next, then
+AI fixing.
 
 ## Contributing
 

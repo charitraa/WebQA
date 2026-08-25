@@ -45,6 +45,7 @@ def status_command() -> None:
     _print_ai_state(config)
     _print_auth_state(config)
     _print_analysis_state(config)
+    _print_history_state(config)
 
 
 def _print_ai_state(config) -> None:
@@ -102,3 +103,31 @@ def _print_analysis_state(config) -> None:
             f"  [webqa.dim]commit[/webqa.dim] {analysis.git.commit[:8]} "
             f"on {analysis.git.branch or 'detached'}"
         )
+
+
+def _print_history_state(config) -> None:
+    """What has been run before, if anything has."""
+    from webqa.storage.history import History
+
+    with History(config) as history:
+        stats = history.stats()
+        latest = history.recent_runs(limit=1)
+
+    console.print()
+    console.print("[webqa.title]History[/webqa.title]")
+    if not stats["runs"]:
+        console.print(
+            "  [webqa.dim]No runs recorded. Run [bold]webqa test[/bold].[/webqa.dim]"
+        )
+        return
+
+    run = latest[0]
+    console.print(
+        f"  [webqa.dim]runs[/webqa.dim] {stats['runs']}  "
+        f"[webqa.dim]open bugs[/webqa.dim] {stats['open_bugs']}"
+    )
+    console.print(
+        f"  [webqa.dim]last[/webqa.dim] {run.run_id} — "
+        f"{run.passed} passed, {run.failed} failed, {run.errored} errored, "
+        f"{run.skipped} skipped"
+    )

@@ -74,6 +74,7 @@ def write_bundle(
     target_url: str = "",
     run_id: str = "",
     secret_values: list[str] | None = None,
+    analysis=None,
 ) -> EvidenceBundle:
     """Write the evidence for one test result into *directory*.
 
@@ -93,7 +94,7 @@ def write_bundle(
 
     _move_screenshots(bundle, screenshot_dir)
     _move_trace(bundle, trace_path)
-    _write_manifest(bundle, result, observation, target_url, run_id)
+    _write_manifest(bundle, result, observation, target_url, run_id, analysis)
     return bundle
 
 
@@ -185,7 +186,12 @@ def _move_trace(bundle: EvidenceBundle, trace_path: Path | None) -> None:
 
 
 def _write_manifest(
-    bundle: EvidenceBundle, result, observation, target_url: str, run_id: str
+    bundle: EvidenceBundle,
+    result,
+    observation,
+    target_url: str,
+    run_id: str,
+    analysis=None,
 ) -> None:
     # Listed before the manifest is built so `files` describes the bundle in
     # full, the manifest itself included.
@@ -229,6 +235,9 @@ def _write_manifest(
             # debugger's job and is not claimed here.
             "browser_source_frames": observation.source_frames(),
         }
+    if analysis is not None:
+        # The debugger's conclusions, each carrying the confidence it earned.
+        manifest["analysis"] = analysis.model_dump(mode="json")
 
     path = bundle.directory / MANIFEST_NAME
     path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")

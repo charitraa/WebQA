@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from urllib.parse import urlsplit
 
 import typer
@@ -12,10 +10,13 @@ from rich.table import Table
 from webqa.analyzer.project import load_analysis
 from webqa.cli.context import require_config
 from webqa.config.models import WebQAConfig
+from webqa.reports import bugs as bug_reports
+from webqa.reports.models import BugCollection
+from webqa.storage.history import Change, History
 from webqa.tests.executor import TestExecutor, check_target_reachable
 from webqa.tests.models import TestCase, TestPlan
 from webqa.tests.results import Outcome, RunSummary, TestResult
-from webqa.tests.storage import load_plan, plan_path
+from webqa.tests.storage import last_run_path, load_plan, plan_path, save_run
 from webqa.util.console import banner, console, ok, warn
 from webqa.util.git import collect as collect_git
 
@@ -24,6 +25,14 @@ STATUS_STYLE = {
     Outcome.FAILED: "webqa.fail",
     Outcome.ERROR: "webqa.error",
     Outcome.SKIPPED: "webqa.skip",
+}
+
+#: A claim is shown with the strength of the evidence behind it.
+CONFIDENCE_STYLE = {
+    "confirmed": "webqa.fail",
+    "likely": "webqa.warn",
+    "possible": "webqa.dim",
+    "unknown": "webqa.dim",
 }
 
 
@@ -94,17 +103,48 @@ def test_command(
         git_info=git_info if analysis is None else analysis.git,
         on_event=reporter.handle,
         seed=seed,
+        analysis=analysis,
     )
     summary = executor.run(selected, plan=plan)
 
-    _save_results(config, summary)
+    save_run(summary, last_run_path(config))
+    collection, changes, recorded = _record(config, summary)
 
     if json_output:
         console.print_json(data=summary.to_dict())
     else:
         _print_summary(summary)
+        _print_changes(changes)
+        _print_bugs(collection)
+        if not recorded:
+            warn("This run was not added to the history database.")
 
     raise typer.Exit(code=summary.exit_code())
+
+
+# -- recording ------------------------------------------------------------
+
+
+def _record(
+    config: WebQAConfig, summary: RunSummary
+) -> tuple[BugCollection, list[Change], bool]:
+    """Turn a finished run into bugs and history.
+
+    Bug ids come from the stored collection, falling back to the history
+    database, so a deleted `bugs.json` does not renumber every known defect.
+    """
+    with History(config) as history:
+        previous = (
+            bug_reports.load(bug_reports.bugs_path(config)) or history.bug_collection()
+        )
+        collection = bug_reports.build(summary, config, previous=previous)
+        bug_reports.save(collection, bug_reports.bugs_path(config))
+
+        # What changed is read before this run is recorded, or the run becomes
+        # its own predecessor and every comparison comes out empty.
+        changes = history.changes_since_previous(summary)
+        recorded = history.record(summary, collection)
+    return collection, changes, recorded
 
 
 # -- selection and safety -------------------------------------------------
@@ -235,8 +275,94 @@ class _Reporter:
         )
         if result.message and result.outcome is not Outcome.PASSED:
             self.console.print(f"  [webqa.dim]{result.message}[/webqa.dim]")
+        self._print_cause(result)
         if result.evidence_dir:
             self.console.print(f"  [webqa.dim]Evidence: {result.evidence_dir}[/webqa.dim]")
+
+    def _print_cause(self, result: TestResult) -> None:
+        """Show what the debugger concluded, and how strongly."""
+        analysis = result.analysis
+        cause = analysis.primary() if analysis else None
+        if cause is None:
+            return
+        style = CONFIDENCE_STYLE.get(cause.confidence.value, "webqa.dim")
+        self.console.print(
+            f"  [bold]Cause:[/bold] {cause.summary} "
+            f"[{style}]({cause.confidence.value})[/{style}]"
+        )
+        for line in cause.explanation[:3]:
+            if line:
+                self.console.print(f"      [webqa.dim]{line}[/webqa.dim]")
+        for ref in cause.sources[:3]:
+            self.console.print(f"      [webqa.dim]→ {ref}[/webqa.dim]")
+
+
+def _print_changes(changes: list[Change]) -> None:
+    """What moved since the previous run."""
+    if not changes:
+        return
+    regressions = [c for c in changes if c.is_regression]
+    fixes = [c for c in changes if c.is_fix]
+    other = [c for c in changes if not c.is_regression and not c.is_fix]
+
+    console.print()
+    console.print("[webqa.title]Since the previous run[/webqa.title]")
+    for change in regressions:
+        console.print(
+            f"  [webqa.fail]REGRESSED[/webqa.fail] {change.test_id} {change.name} "
+            f"[webqa.dim](was {change.was})[/webqa.dim]"
+        )
+    for change in fixes:
+        console.print(
+            f"  [webqa.pass]FIXED[/webqa.pass] {change.test_id} {change.name} "
+            f"[webqa.dim](was {change.was})[/webqa.dim]"
+        )
+    for change in other:
+        console.print(
+            f"  [webqa.warn]CHANGED[/webqa.warn] {change.test_id} {change.name} "
+            f"[webqa.dim]({change.was} -> {change.now})[/webqa.dim]"
+        )
+
+
+def _print_bugs(collection) -> None:
+    """Point at the bug reports this run produced."""
+    if not collection.bugs:
+        return
+    counts = collection.counts()
+    shown = "  ".join(
+        f"{level}: {count}" for level, count in counts.items() if count
+    )
+    console.print()
+    console.print(
+        f"[webqa.title]{len(collection.bugs)} bug(s)[/webqa.title]  "
+        f"[webqa.dim]{shown}[/webqa.dim]"
+    )
+    console.print(
+        "[webqa.dim]See them with [bold]webqa bugs[/bold], or write a report with "
+        "[bold]webqa report[/bold].[/webqa.dim]"
+    )
+
+
+def _print_causes(summary: RunSummary) -> None:
+    """One line per failure: what WebQA concluded, and how sure it is."""
+    explained = [
+        (result, result.analysis.primary())
+        for result in summary.results
+        if result.analysis and result.analysis.primary() is not None
+    ]
+    if not explained:
+        return
+
+    console.print()
+    console.print("[webqa.title]Root causes[/webqa.title]")
+    for result, cause in explained:
+        style = CONFIDENCE_STYLE.get(cause.confidence.value, "webqa.dim")
+        where = str(cause.sources[0]) if cause.sources else "no source located"
+        console.print(
+            f"  [webqa.dim]{result.test_id}[/webqa.dim] {cause.summary} "
+            f"[{style}]({cause.confidence.value})[/{style}]"
+        )
+        console.print(f"        [webqa.dim]{where}[/webqa.dim]")
 
 
 def _is_failure_line(line: str) -> bool:
@@ -247,15 +373,6 @@ def _is_failure_line(line: str) -> bool:
 
 
 # -- output ---------------------------------------------------------------
-
-
-def _save_results(config: WebQAConfig, summary: RunSummary) -> Path:
-    config.reports_dir.mkdir(parents=True, exist_ok=True)
-    path = config.reports_dir / "last-run.json"
-    path.write_text(
-        json.dumps(summary.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-    return path
 
 
 def _print_summary(summary: RunSummary) -> None:
@@ -294,6 +411,8 @@ def _print_summary(summary: RunSummary) -> None:
         console.print("[webqa.title]Skipped[/webqa.title]")
         for result in skipped[:8]:
             console.print(f"  [webqa.dim]{result.test_id}[/webqa.dim] {result.message}")
+
+    _print_causes(summary)
 
     bundles = summary.evidence_bundles()
     if bundles:

@@ -33,6 +33,8 @@ def evaluate(expectation: Expectation, observation: Observation) -> ExpectationR
             soft=expectation.soft,
             observed=f"no checker implemented for '{expectation.kind.value}'",
             expected=expectation.describe(),
+            target=expectation.target,
+            value=expectation.value,
         )
     passed, observed = checker(expectation, observation)
     return ExpectationResult(
@@ -42,6 +44,8 @@ def evaluate(expectation: Expectation, observation: Observation) -> ExpectationR
         soft=expectation.soft,
         observed=observed,
         expected=_expected_text(expectation),
+        target=expectation.target,
+        value=expectation.value,
     )
 
 

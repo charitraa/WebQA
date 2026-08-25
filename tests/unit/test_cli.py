@@ -291,3 +291,164 @@ def test_plan_to_custom_output_path(tmp_path: Path, monkeypatch) -> None:
     result = runner.invoke(app, ["plan", "--force", "-o", str(target)])
     assert result.exit_code == 0
     assert target.is_file()
+
+
+# -- bugs and reports -----------------------------------------------------
+
+
+def _record_bugs(tmp_path: Path, monkeypatch) -> None:
+    """Put a run and its bugs on disk, the way `webqa test` would."""
+    from webqa.analyzer.models import Confidence, SourceRef
+    from webqa.debugger.models import FailureAnalysis, FailureSignal, RootCause, SignalKind
+    from webqa.reports import bugs as bug_reports
+    from webqa.tests.models import TestCategory
+    from webqa.tests.results import Outcome, RunSummary, TestResult
+    from webqa.tests.storage import last_run_path, save_run
+
+    runner.invoke(app, ["init", str(tmp_path)])
+    monkeypatch.chdir(tmp_path)
+
+    from webqa.config.loader import load_config
+
+    config = load_config(tmp_path)
+    result = TestResult(
+        test_id="TEST-006",
+        name="Admin API requires authentication",
+        category=TestCategory.AUTHORIZATION,
+        outcome=Outcome.FAILED,
+        analysis=FailureAnalysis(
+            test_id="TEST-006",
+            signals=[
+                FailureSignal(
+                    kind=SignalKind.UNEXPECTED_SUCCESS,
+                    summary="GET /api/admin/users returned 200",
+                    observed="GET /api/admin/users -> 200",
+                    origin="expectation",
+                )
+            ],
+            causes=[
+                RootCause(
+                    category="missing_auth_check",
+                    summary="GET /api/admin/users has no authentication check",
+                    confidence=Confidence.CONFIRMED,
+                    explanation=["Observed: served without a session."],
+                    sources=[SourceRef(file="server.mjs", line=222)],
+                    signal_origin="expectation",
+                )
+            ],
+        ),
+    )
+    summary = RunSummary(run_id="20260825-120000", target_url="http://localhost:5173",
+                         results=[result])
+    save_run(summary, last_run_path(config))
+    bug_reports.record_run(summary, config)
+
+
+def test_bugs_lists_what_the_run_found(tmp_path: Path, monkeypatch) -> None:
+    _record_bugs(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["bugs"])
+
+    assert result.exit_code == 0
+    assert "BUG-001" in result.stdout
+    assert "critical" in result.stdout
+
+
+def test_bugs_shows_one_in_full(tmp_path: Path, monkeypatch) -> None:
+    _record_bugs(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["bugs", "--id", "1"])
+
+    assert result.exit_code == 0
+    assert "server.mjs:222" in result.stdout
+    assert "confirmed" in result.stdout
+
+
+def test_bugs_without_a_run_says_so(tmp_path: Path, monkeypatch) -> None:
+    runner.invoke(app, ["init", str(tmp_path)])
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["bugs"])
+
+    assert result.exit_code == 2
+    assert "webqa test" in result.stdout
+
+
+def test_report_writes_every_format(tmp_path: Path, monkeypatch) -> None:
+    _record_bugs(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["report"])
+
+    assert result.exit_code == 0
+    reports = tmp_path / ".webqa" / "reports"
+    for name in ("report.md", "report.html", "report.json"):
+        assert (reports / name).is_file(), name
+    assert "BUG-001" in (reports / "report.md").read_text(encoding="utf-8")
+
+
+def test_report_to_stdout(tmp_path: Path, monkeypatch) -> None:
+    _record_bugs(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["report", "--format", "md", "--stdout"])
+
+    assert result.exit_code == 0
+    assert "# WebQA report" in result.stdout
+    assert not (tmp_path / ".webqa" / "reports" / "report.md").exists()
+
+
+def test_report_rejects_an_unknown_format(tmp_path: Path, monkeypatch) -> None:
+    _record_bugs(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["report", "--format", "pdf"])
+
+    assert result.exit_code == 2
+    assert "Unknown format" in result.stdout
+
+
+# -- history --------------------------------------------------------------
+
+
+def test_history_lists_recorded_runs(tmp_path: Path, monkeypatch) -> None:
+    _record_bugs(tmp_path, monkeypatch)
+    from webqa.config.loader import load_config
+    from webqa.storage.history import History
+    from webqa.tests.storage import last_run_path, load_run
+
+    config = load_config(tmp_path)
+    summary = load_run(last_run_path(config))
+    with History(config) as history:
+        history.record(summary)
+
+    result = runner.invoke(app, ["history"])
+
+    assert result.exit_code == 0
+    assert "20260825-120000" in result.stdout
+
+
+def test_history_for_one_test(tmp_path: Path, monkeypatch) -> None:
+    _record_bugs(tmp_path, monkeypatch)
+    from webqa.config.loader import load_config
+    from webqa.storage.history import History
+    from webqa.tests.storage import last_run_path, load_run
+
+    config = load_config(tmp_path)
+    with History(config) as history:
+        history.record(load_run(last_run_path(config)))
+
+    result = runner.invoke(app, ["history", "--test", "TEST-006"])
+
+    assert result.exit_code == 0
+    assert "FAILED" in result.stdout
+    assert "authentication check" in result.stdout
+
+
+def test_history_before_any_run_says_nothing_is_recorded(
+    tmp_path: Path, monkeypatch
+) -> None:
+    runner.invoke(app, ["init", str(tmp_path)])
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["history"])
+
+    assert result.exit_code == 0
+    assert "No runs have been recorded" in result.stdout

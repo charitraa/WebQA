@@ -53,16 +53,30 @@ webqa/
 │   ├── executor.py     runs a plan, decides outcomes, stores evidence
 │   ├── assertions.py   expectation checks against an Observation
 │   └── results.py      typed results and run summaries
-├── debugger/       evidence and (from phase 5) root-cause analysis
-│   └── evidence.py     failure bundles: manifest, DOM, console, network, trace
+├── debugger/       why a failure happened
+│   ├── evidence.py     failure bundles: manifest, DOM, console, network, trace
+│   ├── error_analyzer.py  observations, structured as signals
+│   ├── source_mapper.py   browser locations -> project files
+│   ├── sourcemaps.py      minimal source-map reader
+│   ├── root_cause.py      the rules, and the confidence each earns
+│   └── models.py          signals, causes, confidence
+├── reports/        the durable output
+│   ├── models.py       bug reports, severity, fingerprints
+│   ├── bugs.py         building and grouping bugs from a run
+│   └── markdown.py · html.py · json.py   renderers
+├── storage/        history, in SQLite
+│   ├── database.py     engine, sessions, schema version
+│   ├── models.py       runs, results, bugs, sightings
+│   ├── history.py      the facade everything else uses
+│   └── repositories/   the only code that talks to the database
 ├── agent/          planning and staged AI context
 ├── providers/      interchangeable AI providers
 ├── config/         typed configuration and YAML loading
 └── util/           console, logging, paths, git, redaction
 ```
 
-Packages for later phases (`reports/`, `storage/`) exist but are empty until
-their phase lands. Nothing in them is stubbed with a fake implementation.
+Nothing is stubbed with a fake implementation: a capability either works or is
+absent from the CLI.
 
 ## The execution pipeline
 
@@ -89,6 +103,26 @@ Evidence is written after the verdict, because retention depends on it. The
 final screenshot is nonetheless *captured* before the verdict exists: the page
 is gone by the time expectations have been judged, so a screenshot is taken
 every time and deleted afterwards when the test passed.
+
+## From failure to memory
+
+```mermaid
+flowchart LR
+    F[failed result] --> S[signals]
+    S --> R[root-cause rules]
+    A[ProjectAnalysis<br/>+ dependency graph] --> R
+    R --> C[cause + confidence]
+    C --> EV[evidence bundle]
+    C --> B[bug report]
+    B --> DB[(history)]
+    B --> RP[markdown · html · json]
+    DB --> CH[what changed since last run]
+```
+
+Each arrow narrows what is claimed. A signal is an observation; a cause is a
+claim with a confidence attached; a bug is that claim made durable, grouped by
+fingerprint so one defect stays one defect across tests and across runs. The
+database stores where evidence lives, never a second copy of it.
 
 ## The scan pipeline
 

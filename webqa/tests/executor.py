@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from webqa.analyzer.models import GitInfo
+from webqa.analyzer.models import GitInfo, ProjectAnalysis
 from webqa.browser import screenshots
 from webqa.browser.actions import ActionContext, ActionExecutor
 from webqa.browser.manager import BrowserManager
@@ -25,6 +25,7 @@ from webqa.browser.observer import Observation, observe
 from webqa.browser.screenshots import Screenshot
 from webqa.config.models import WebQAConfig
 from webqa.debugger.evidence import write_bundle
+from webqa.debugger.root_cause import RootCauseAnalyzer
 from webqa.tests.assertions import evaluate_all
 from webqa.tests.data import TestDataProvider
 from webqa.tests.models import ActionType, TestCase, TestPlan, TestStep
@@ -84,10 +85,16 @@ class TestExecutor:
         git_info: GitInfo | None = None,
         on_event: ProgressCallback | None = None,
         seed: int | None = None,
+        analysis: ProjectAnalysis | None = None,
     ) -> None:
         self.config = config
         self.base_url = base_url.rstrip("/")
         self.git_info = git_info or GitInfo()
+        #: The source understanding failures are explained against. Without it
+        #: a failure is still recorded in full; it just cannot be traced back
+        #: to a file.
+        self.analysis = analysis
+        self.debugger = RootCauseAnalyzer(config.project_root, analysis)
         self.on_event = on_event or (lambda _kind, _payload: None)
 
         # A fixed seed would make every run register the same identity, so the
@@ -335,6 +342,9 @@ class TestExecutor:
         else:
             result.outcome = Outcome.PASSED
 
+        if result.outcome in {Outcome.FAILED, Outcome.ERROR}:
+            result.analysis = self.debugger.analyse(result, observation)
+
         self._store_evidence(result, observation, capture_dir, trace_target)
 
         result.duration_ms = round((time.monotonic() - started) * 1000, 1)
@@ -413,6 +423,7 @@ class TestExecutor:
             target_url=self.base_url,
             run_id=self.run_id,
             secret_values=self.secret_values,
+            analysis=result.analysis,
         )
         result.evidence_dir = self._relative(bundle.directory)
         result.screenshot = self._relative(bundle.path_for("screenshot"))
