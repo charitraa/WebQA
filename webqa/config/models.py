@@ -39,6 +39,12 @@ class BrowserConfig(BaseModel):
     viewport_height: int = 800
     #: Record a Playwright trace. "off", "on", or "retain-on-failure".
     trace: Literal["off", "on", "retain-on-failure"] = "retain-on-failure"
+    #: Capture screenshots. Same three settings as `trace`: "retain-on-failure"
+    #: keeps a test's final screenshot only when the test did not pass.
+    #: A screenshot an explicit `screenshot` step asked for is always kept.
+    screenshot: Literal["off", "on", "retain-on-failure"] = "retain-on-failure"
+    #: Capture the whole scrollable page rather than just the viewport.
+    full_page_screenshots: bool = True
 
     @field_validator("slow_mo")
     @classmethod

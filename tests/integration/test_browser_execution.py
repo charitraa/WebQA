@@ -23,6 +23,7 @@ from webqa.tests.models import (
 from webqa.tests.models import (
     ExpectationKind as K,
 )
+from webqa.util.redaction import REDACTED
 
 pytestmark = pytest.mark.integration
 
@@ -80,7 +81,11 @@ def test_fill_and_click_drive_a_real_form(session) -> None:
     executor.settle(timeout_ms=2_000)
 
     assert "signed in" in manager.page.locator("#status").inner_text()
-    assert manager.read_storage()["localStorage"].get("authToken") == "fixture-token"
+    # The key is evidence that a session was stored; its value is a credential
+    # and is redacted at capture, so it can never reach a result or a report.
+    stored = manager.read_storage()["localStorage"]
+    assert "authToken" in stored
+    assert stored["authToken"] == REDACTED
 
 
 def test_a_missing_element_fails_with_what_was_tried(session) -> None:

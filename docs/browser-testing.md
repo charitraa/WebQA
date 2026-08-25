@@ -90,8 +90,15 @@ Captured continuously and evaluated at the end of each test:
   dev-server noise (`[vite] connected.`, React DevTools notices).
 - **Page** — URL, title, a compact inventory of interactive elements, and
   visible text. Never a raw DOM dump.
-- **Storage** — which `localStorage` / `sessionStorage` keys exist. Only key
-  presence is asserted on; values are never written to results.
+- **Storage** — which `localStorage` / `sessionStorage` keys exist, plus
+  cookie names. Only key presence is asserted on. A value whose key looks like
+  a credential holder (`authToken`, `refresh_token`) is replaced at the moment
+  of capture, so it never reaches a result, a report or a bundle.
+- **Screenshots** — a full-page PNG at the end of each test, and one wherever
+  a plan places an explicit `screenshot` step.
+- **DOM** — the page's serialised HTML, redacted and capped, kept as evidence
+  for failures. It is never what the agent reasons over; that is the compact
+  inventory above.
 
 ### Settling
 
@@ -149,9 +156,69 @@ Credentials are read from the environment at run time, resolved into form
 fields, and scrubbed from every recorded request, console message and log line.
 A `fill` step reports the length of what it typed, never the value.
 
+## Evidence
+
+Every test that does not pass gets a directory holding everything needed to
+understand it:
+
+```text
+.webqa/evidence/20260825-124649/test-009-forgot-password/
+├── evidence.json     verdict, steps, expectations, git state, file listing
+├── page.html         the DOM the browser had, redacted
+├── page.txt          the compact page inventory
+├── console.log       messages and uncaught exceptions with stacks
+├── network.json      every request, with redacted headers and bodies
+├── screenshots/
+│   └── final.png     plus any the plan asked for
+└── trace.zip         open with `playwright show-trace`
+```
+
+Two rules govern what lands there.
+
+**The manifest only names files that exist.** A screenshot that could not be
+taken is absent from `files` rather than present and empty — a report can
+never point at evidence that was never collected. `capture()` goes as far as
+verifying the bytes on disk are a real PNG before reporting one, so a
+truncated write is discarded instead of reported.
+
+**Nothing reaches disk unredacted.** Bodies, headers and URLs were scrubbed by
+the recorders at capture time; the DOM, console text and storage values are
+scrubbed on the way into the bundle.
+
+`evidence.json` also records the source locations the *browser* reported —
+console message locations and exception stack frames:
+
+```json
+"browser_source_frames": ["http://localhost:5173/src/pages/Dashboard.tsx:46:29"]
+```
+
+Those are observations, not conclusions. Mapping them onto project files and
+naming a root cause is the debugger's job, and does not happen yet.
+
+### Retention
+
+`browser.screenshot` and `browser.trace` take the same three settings:
+
+| Setting | Effect |
+|---------|--------|
+| `off` | Never captured. |
+| `on` | Kept for every test, pass or fail. |
+| `retain-on-failure` | Kept only when the test did not pass. The default. |
+
+The final screenshot has to be taken *before* the verdict exists — the page is
+gone by the time expectations have been judged — so it is captured every time
+and deleted afterwards when the test passed. A screenshot an explicit
+`screenshot` step asked for is always kept: it was requested, not collected
+speculatively.
+
+A passing test leaves nothing behind. Screenshots and traces from a failing
+one move into its bundle, so a failure's evidence travels together rather than
+living in three parallel trees.
+
 ## Results
 
 Written to `.webqa/reports/last-run.json` after every run: per-step outcomes
 with timings, every expectation with what was actually observed, the full
-network and console record, final URL, storage keys, selector failures, and
-the git commit the run was made against.
+network and console record, final URL, storage keys, cookie names, selector
+failures, paths to the evidence written for each failure, and the git commit
+the run was made against.

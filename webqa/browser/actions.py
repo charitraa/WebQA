@@ -19,8 +19,10 @@ from urllib.parse import urljoin
 
 from webqa.browser.dom import PageSnapshot, SelectorResolver, snapshot
 from webqa.browser.manager import BrowserManager
+from webqa.browser.screenshots import Screenshot, capture, enabled
 from webqa.tests.models import ActionType, TestStep
 from webqa.util.logging import get_logger
+from webqa.util.paths import safe_slug
 
 log = get_logger("browser.actions")
 
@@ -70,6 +72,10 @@ class ActionContext:
     login: Any = None
     upload_root: Path | None = None
     failed_selectors: list[dict] = field(default_factory=list)
+    #: Where an explicit `screenshot` step writes. Without one, the action
+    #: reports that nothing was captured rather than inventing a location.
+    screenshot_dir: Path | None = None
+    screenshot_policy: str = "retain-on-failure"
 
 
 class ActionExecutor:
@@ -79,6 +85,7 @@ class ActionExecutor:
         self.manager = manager
         self.context = context
         self.resolver = SelectorResolver(manager.page)
+        self._screenshots_taken = 0
 
     @property
     def page(self):
@@ -290,8 +297,44 @@ class ActionExecutor:
         return ActionOutcome(action="wait", ok=True, detail=f"waited {timeout}ms")
 
     def _screenshot(self, step: TestStep) -> ActionOutcome:
+        """Capture the page now, because the plan asked for it.
+
+        A requested screenshot is always kept -- `retain-on-failure` governs
+        the automatic end-of-test capture, not one a test explicitly wanted.
+        """
+        if not enabled(self.context.screenshot_policy):
+            return ActionOutcome(
+                action="screenshot",
+                ok=True,
+                detail="not captured (browser.screenshot is off)",
+            )
+        if self.context.screenshot_dir is None:
+            return ActionOutcome(
+                action="screenshot",
+                ok=False,
+                error="no screenshot directory is configured for this run",
+            )
+
+        self._screenshots_taken += 1
+        label = safe_slug(self._value(step.target) or step.description or "step", 40)
+        path = self.context.screenshot_dir / f"{self._screenshots_taken:02d}-{label}.png"
+        shot: Screenshot | None = capture(
+            self.page,
+            path,
+            full_page=self.manager.config.browser.full_page_screenshots,
+            timeout_ms=self.manager.config.testing.timeout,
+        )
+        if shot is None:
+            return ActionOutcome(
+                action="screenshot",
+                ok=False,
+                error="the browser did not produce a screenshot",
+            )
         return ActionOutcome(
-            action="screenshot", ok=True, detail="screenshot requested", data="deferred"
+            action="screenshot",
+            ok=True,
+            detail=f"captured {shot.name} ({shot.size_bytes // 1024} KB)",
+            data=shot,
         )
 
     def _inspect_dom(self, step: TestStep) -> ActionOutcome:

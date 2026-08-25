@@ -18,11 +18,14 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from webqa.analyzer.models import GitInfo
+from webqa.browser import screenshots
 from webqa.browser.actions import ActionContext, ActionExecutor
-from webqa.browser.dom import snapshot
 from webqa.browser.manager import BrowserManager
+from webqa.browser.observer import Observation, observe
+from webqa.browser.screenshots import Screenshot
 from webqa.config.models import WebQAConfig
-from webqa.tests.assertions import Observation, evaluate_all
+from webqa.debugger.evidence import write_bundle
+from webqa.tests.assertions import evaluate_all
 from webqa.tests.data import TestDataProvider
 from webqa.tests.models import ActionType, TestCase, TestPlan, TestStep
 from webqa.tests.results import (
@@ -34,9 +37,14 @@ from webqa.tests.results import (
     TestResult,
 )
 from webqa.util.logging import get_logger
-from webqa.util.paths import safe_slug
+from webqa.util.paths import relative_to_root, safe_slug
 
 log = get_logger("executor")
+
+
+def _new_run_id() -> str:
+    """Names this run's screenshot, trace and evidence directories."""
+    return datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
 
 
 def _fresh_seed() -> int:
@@ -86,6 +94,7 @@ class TestExecutor:
         # second run against a persistent server collides. The seed is random
         # by default and reported, so any run can be replayed with `--seed`.
         self.seed = seed if seed is not None else _fresh_seed()
+        self.run_id = _new_run_id()
         self.credentials = dict(config.auth.test_user.resolve())
         for key, value in config.auth.admin_user.resolve().items():
             self.credentials[f"admin_{key}"] = value
@@ -114,7 +123,10 @@ class TestExecutor:
         """Run *tests*, launching one browser for the whole batch."""
         started = time.monotonic()
         summary = RunSummary(
-            target_url=self.base_url, browser=self.config.browser.browser, seed=self.seed
+            target_url=self.base_url,
+            browser=self.config.browser.browser,
+            seed=self.seed,
+            run_id=self.run_id,
         )
 
         if plan is not None:
@@ -145,6 +157,10 @@ class TestExecutor:
         finally:
             manager.stop()
             self.manager = None
+            # An all-passing run retains nothing, so it should leave no
+            # directories behind either.
+            _prune_empty(self.config.screenshots_dir / self.run_id)
+            _prune_empty(self.config.traces_dir / self.run_id)
 
         summary.results.sort(key=lambda r: r.test_id)
         summary.duration_ms = round((time.monotonic() - started) * 1000, 1)
@@ -234,11 +250,17 @@ class TestExecutor:
             git_dirty=self.git_info.dirty,
         )
 
+        capture_dir = self.config.screenshots_dir / self.run_id / result_filename(result)
+        trace_target = self.config.traces_dir / self.run_id / f"{result_filename(result)}.zip"
+        manager.start_test_trace(f"{test.id} {test.name}")
+
         action_context = ActionContext(
             base_url=self.base_url,
             resolve_value=self.data.resolve,
             login=self._make_login(test),
             upload_root=self.config.webqa_dir / "fixtures",
+            screenshot_dir=capture_dir,
+            screenshot_policy=self.config.browser.screenshot,
         )
         executor = ActionExecutor(manager, action_context)
 
@@ -276,6 +298,9 @@ class TestExecutor:
                 console_errors=[
                     e.text for e in manager.console.since(console_mark) if e.is_error
                 ],
+                screenshot=self._relative(outcome.data.path)
+                if isinstance(outcome.data, Screenshot)
+                else None,
             )
             result.steps.append(step_result)
             self.on_event("step", step_result)
@@ -293,9 +318,10 @@ class TestExecutor:
         if not halted:
             executor.settle(timeout_ms=1_000)
 
-        observation = self._observe(manager)
+        observation = self._observe(manager, capture_dir)
         result.final_url = observation.url
         result.storage_keys = sorted(observation.storage_keys())
+        result.cookies = list(observation.cookies)
         result.network = [_summarise_request(r) for r in observation.network]
         result.console = [_summarise_console(c) for c in observation.console]
         result.selector_failures = list(action_context.failed_selectors)
@@ -308,6 +334,8 @@ class TestExecutor:
             result.outcome = Outcome.FAILED
         else:
             result.outcome = Outcome.PASSED
+
+        self._store_evidence(result, observation, capture_dir, trace_target)
 
         result.duration_ms = round((time.monotonic() - started) * 1000, 1)
         return result
@@ -324,19 +352,92 @@ class TestExecutor:
         except Exception as exc:  # noqa: BLE001 - a dirty start is reported, not fatal
             log.debug("could not reset browser state: %s", exc)
 
-    def _observe(self, manager: BrowserManager) -> Observation:
-        """Capture the final state the expectations will be judged against."""
-        page_snapshot = snapshot(manager.page)
-        return Observation(
-            url=page_snapshot.url,
-            path=page_snapshot.path,
-            title=page_snapshot.title,
-            visible_text=page_snapshot.visible_text,
-            network=list(manager.network.records),
-            console=list(manager.console.entries),
-            storage=manager.read_storage(),
-            element_names=[e.name for e in page_snapshot.elements if e.name],
+    def _observe(self, manager: BrowserManager, capture_dir: Path) -> Observation:
+        """Capture the final state the expectations will be judged against.
+
+        The final screenshot is taken here, before the verdict exists, because
+        this is the only moment the page still looks the way it did when the
+        test ended. Whether it is *kept* is decided afterwards, once the
+        outcome is known.
+        """
+        final_shot: Path | None = None
+        if screenshots.enabled(self.config.browser.screenshot):
+            final_shot = capture_dir / "final.png"
+        return observe(
+            manager,
+            screenshot_path=final_shot,
+            secret_values=self.secret_values,
         )
+
+    # -- evidence ----------------------------------------------------------
+
+    def _store_evidence(
+        self,
+        result: TestResult,
+        observation: Observation,
+        capture_dir: Path,
+        trace_target: Path,
+    ) -> None:
+        """Keep, discard or bundle what was captured, based on the verdict."""
+        assert self.manager is not None
+        passed = result.outcome is Outcome.PASSED
+
+        final_shot = capture_dir / "final.png"
+        if observation.screenshot is not None and not screenshots.retain_final(
+            self.config.browser.screenshot, passed
+        ):
+            screenshots.discard(final_shot)
+            observation.screenshot = None
+
+        trace_policy = self.config.browser.trace
+        keep_trace = trace_policy == "on" or (
+            trace_policy == "retain-on-failure" and not passed
+        )
+        trace_path = self.manager.stop_test_trace(trace_target if keep_trace else None)
+
+        if passed:
+            # Nothing to explain, so nothing is bundled. Whatever survived the
+            # retention rules stays where it was captured.
+            if final_shot.is_file():
+                result.screenshot = self._relative(final_shot)
+            result.trace = self._relative(trace_path)
+            _prune_empty(capture_dir)
+            return
+
+        bundle = write_bundle(
+            self.config.evidence_dir / self.run_id / result_filename(result),
+            result,
+            observation=observation,
+            screenshot_dir=capture_dir,
+            trace_path=trace_path,
+            target_url=self.base_url,
+            run_id=self.run_id,
+            secret_values=self.secret_values,
+        )
+        result.evidence_dir = self._relative(bundle.directory)
+        result.screenshot = self._relative(bundle.path_for("screenshot"))
+        result.dom_snapshot = self._relative(bundle.path_for("dom_snapshot"))
+        result.trace = self._relative(bundle.path_for("trace"))
+        self._remap_step_screenshots(result, bundle)
+
+    def _remap_step_screenshots(self, result: TestResult, bundle) -> None:
+        """Point step screenshots at their new home inside the bundle."""
+        moved = bundle.path_for("screenshots")
+        if moved is None:
+            return
+        for step in result.steps:
+            if not step.screenshot:
+                continue
+            relocated = moved / Path(step.screenshot).name
+            step.screenshot = (
+                self._relative(relocated) if relocated.is_file() else None
+            )
+
+    def _relative(self, path: Path | None) -> str | None:
+        """A project-relative path, or ``None`` when there is no file."""
+        if path is None:
+            return None
+        return relative_to_root(path, self.config.project_root)
 
     # -- login -------------------------------------------------------------
 
@@ -388,6 +489,21 @@ class TestExecutor:
 # -- helpers --------------------------------------------------------------
 
 
+def _prune_empty(directory: Path) -> None:
+    """Remove a capture directory that ended up holding nothing."""
+    if not directory.is_dir():
+        return
+    try:
+        next(directory.iterdir())
+    except StopIteration:
+        try:
+            directory.rmdir()
+        except OSError:  # noqa: BLE001
+            pass
+    except OSError:  # noqa: BLE001
+        pass
+
+
 def _summarise_request(record) -> NetworkSummary:
     return NetworkSummary(
         method=record.method,
@@ -426,5 +542,6 @@ def check_target_reachable(url: str, timeout: float = 5.0) -> str | None:
     return None
 
 
-def evidence_path(config: WebQAConfig, result: TestResult) -> Path:
-    return config.evidence_dir / result_filename(result)
+def evidence_path(config: WebQAConfig, result: TestResult, run_id: str) -> Path:
+    """Where a run's evidence bundle for *result* lives."""
+    return config.evidence_dir / run_id / result_filename(result)

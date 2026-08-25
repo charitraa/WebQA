@@ -39,6 +39,8 @@ class StepResult(BaseModel):
     #: Requests this step triggered, as ``METHOD /path -> status``.
     network: list[str] = Field(default_factory=list)
     console_errors: list[str] = Field(default_factory=list)
+    #: Set only by an explicit `screenshot` step, and only if a file was written.
+    screenshot: str | None = None
 
 
 class ExpectationResult(BaseModel):
@@ -105,10 +107,14 @@ class TestResult(BaseModel):
     #: Storage keys present at the end. Values are never recorded.
     storage_keys: list[str] = Field(default_factory=list)
 
+    #: Evidence paths, relative to the project root. A field is set only when
+    #: the file it names was really written.
     screenshot: str | None = None
     dom_snapshot: str | None = None
     trace: str | None = None
     evidence_dir: str | None = None
+    #: Cookie names present at the end. Values are never recorded.
+    cookies: list[str] = Field(default_factory=list)
 
     #: Why a test was skipped, or what broke when it errored.
     message: str = ""
@@ -163,6 +169,8 @@ class RunSummary(BaseModel):
     duration_ms: float = 0.0
     target_url: str = ""
     browser: str = ""
+    #: Identifies this run's screenshots, traces and evidence directories.
+    run_id: str = ""
     #: The test-data seed this run used. Replay it with `webqa test --seed N`.
     seed: int | None = None
     results: list[TestResult] = Field(default_factory=list)
@@ -186,6 +194,10 @@ class RunSummary(BaseModel):
     @property
     def total(self) -> int:
         return len(self.results)
+
+    def evidence_bundles(self) -> list[str]:
+        """Every evidence directory this run wrote."""
+        return [r.evidence_dir for r in self.results if r.evidence_dir]
 
     def exit_code(self) -> int:
         """Non-zero when anything failed or errored, so CI can gate on it."""

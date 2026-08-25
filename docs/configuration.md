@@ -27,7 +27,9 @@ variables to read credentials from — so it is safe to commit.
 | `headless` | `false` | Run without a visible window. |
 | `slow_mo` | `0` | Milliseconds to pause between actions; useful when watching a run. |
 | `viewport_width` / `viewport_height` | `1280` / `800` | Browser viewport. |
-| `trace` | `retain-on-failure` | `off`, `on`, or `retain-on-failure`. |
+| `trace` | `retain-on-failure` | `off`, `on`, or `retain-on-failure`. A retained trace opens with `playwright show-trace`. |
+| `screenshot` | `retain-on-failure` | Same three settings. `retain-on-failure` keeps a test's final screenshot only when it did not pass; a screenshot an explicit `screenshot` step asked for is always kept. |
+| `full_page_screenshots` | `true` | Capture the whole scrollable page rather than just the viewport. |
 
 ## `testing`
 

@@ -59,6 +59,25 @@ a value whose own key would not have flagged it.
 Redaction is conservative by design: it would rather blank an innocuous field
 than leak one credential.
 
+## Evidence on disk
+
+Failure evidence bundles hold a screenshot, the page's DOM, the console log,
+the full network record and a Playwright trace. Everything is redacted before
+it is written: request and response bodies and headers by the recorders at
+capture time, and the DOM, console text and storage values on the way into the
+bundle.
+
+Browser storage is captured for key *presence*, not content. A value whose key
+looks like a credential holder — `authToken`, `refresh_token`, `sessionId` —
+is replaced at the moment of capture, so it never reaches a result, a report
+or a bundle. Cookies contribute names only; a cookie's value is a session
+credential and is never recorded.
+
+`.webqa/.gitignore` keeps `evidence/`, `screenshots/`, `traces/` and
+`reports/` out of commits. A trace is a full browser recording, including
+whatever was on screen: treat a bundle as sensitive even though credentials
+have been stripped from it.
+
 ## Handling of AI output
 
 - AI-generated actions are validated against a fixed tool schema before

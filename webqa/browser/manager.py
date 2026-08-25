@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from webqa.browser import storage as browser_storage
 from webqa.browser.console import ConsoleRecorder
 from webqa.browser.network import NetworkRecorder
 from webqa.config.models import WebQAConfig
@@ -51,6 +52,7 @@ class BrowserManager:
         self.console = ConsoleRecorder(self.secret_values)
         self.launch_info: LaunchInfo | None = None
         self._tracing = False
+        self._chunk_open = False
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -134,18 +136,44 @@ class BrowserManager:
 
     # -- per-test helpers --------------------------------------------------
 
-    def save_trace(self, path: Path) -> Path | None:
-        """Write the Playwright trace, if tracing was started."""
+    def start_test_trace(self, title: str) -> bool:
+        """Begin a trace chunk for one test.
+
+        One recording covers the whole run, but each test gets its own chunk so
+        a trace can be saved -- or discarded -- per test rather than producing
+        a single archive covering everything.
+        """
         if not self._tracing or self.context is None:
-            return None
+            return False
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            self.context.tracing.stop(path=str(path))
-            self._tracing = False
-            return path
-        except Exception as exc:  # noqa: BLE001
-            log.debug("could not save trace: %s", exc)
+            self.context.tracing.start_chunk(title=title)
+        except Exception as exc:  # noqa: BLE001 - tracing is best-effort
+            log.debug("could not start a trace chunk: %s", exc)
+            return False
+        self._chunk_open = True
+        return True
+
+    def stop_test_trace(self, path: Path | None) -> Path | None:
+        """End the current chunk, writing it to *path* or discarding it.
+
+        Returns the path only when a trace file really exists there, so a
+        result never points at a trace that was not written.
+        """
+        if not self._chunk_open or self.context is None:
             return None
+        self._chunk_open = False
+        try:
+            if path is None:
+                self.context.tracing.stop_chunk()
+                return None
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self.context.tracing.stop_chunk(path=str(path))
+        except Exception as exc:  # noqa: BLE001
+            log.debug("could not save trace chunk: %s", exc)
+            return None
+        if path.is_file() and path.stat().st_size > 0:
+            return path
+        return None
 
     def reset_state(self) -> None:
         """Clear cookies and web storage, returning to a signed-out browser."""
@@ -170,31 +198,10 @@ class BrowserManager:
         self.context.set_offline(offline)
 
     def read_storage(self) -> dict[str, dict[str, str]]:
-        """Read localStorage and sessionStorage. Values are never returned raw
-        to reports; only key presence is asserted on."""
-        if self.page is None:
-            return {"localStorage": {}, "sessionStorage": {}}
-        try:
-            return self.page.evaluate(
-                """() => {
-                    const read = (store) => {
-                        const out = {};
-                        try {
-                            for (let i = 0; i < store.length; i++) {
-                                const key = store.key(i);
-                                out[key] = String(
-                                    store.getItem(key) ?? ""
-                                ).slice(0, 64);
-                            }
-                        } catch (e) {}
-                        return out;
-                    };
-                    return {
-                        localStorage: read(localStorage),
-                        sessionStorage: read(sessionStorage),
-                    };
-                }"""
-            )
-        except Exception as exc:  # noqa: BLE001
-            log.debug("could not read web storage: %s", exc)
-            return {"localStorage": {}, "sessionStorage": {}}
+        """Read localStorage and sessionStorage.
+
+        Values are redacted at capture time by :mod:`webqa.browser.storage`;
+        expectations assert on key presence, never on a stored value.
+        """
+        state = browser_storage.read(self.page, self.context, self.secret_values)
+        return state.as_mapping()

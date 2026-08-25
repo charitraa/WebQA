@@ -8,35 +8,18 @@ actually observed, so a failure explains itself.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
 
-from webqa.browser.console import ConsoleEntry
-from webqa.browser.network import NetworkRecord, find_matching
+from webqa.browser.network import find_matching
+from webqa.browser.observer import Observation
 from webqa.tests.models import Expectation, ExpectationKind
 from webqa.tests.results import ExpectationResult
 
 #: Console levels that count as an application error.
 ERROR_LEVELS = {"error", "pageerror"}
 
-
-@dataclass
-class Observation:
-    """Everything observed during a test, against which expectations are judged."""
-
-    url: str = ""
-    path: str = ""
-    title: str = ""
-    visible_text: str = ""
-    network: list[NetworkRecord] = field(default_factory=list)
-    console: list[ConsoleEntry] = field(default_factory=list)
-    storage: dict[str, dict[str, str]] = field(default_factory=dict)
-    element_names: list[str] = field(default_factory=list)
-
-    def storage_keys(self) -> set[str]:
-        keys: set[str] = set()
-        for store in self.storage.values():
-            keys.update(store.keys())
-        return keys
+#: Re-exported: an observation is produced by the browser layer and judged
+#: here, so it is importable from either side of that boundary.
+__all__ = ["Observation", "evaluate", "evaluate_all"]
 
 
 def evaluate(expectation: Expectation, observation: Observation) -> ExpectationResult:

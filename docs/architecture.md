@@ -37,13 +37,58 @@ webqa/
 │   ├── dependencies.py the UI → handler → API → endpoint graph
 │   ├── models.py       typed analysis results
 │   └── project.py      scan orchestration
+├── browser/        the hands: one Playwright call per action
+│   ├── manager.py      process, context, page and per-test trace chunks
+│   ├── actions.py      the complete action vocabulary; nothing executes code
+│   ├── dom.py          compact page inventory and selector resolution
+│   ├── network.py      request/response capture, redacted at capture time
+│   ├── console.py      console messages and uncaught exceptions
+│   ├── storage.py      web storage keys and cookie names, values redacted
+│   ├── screenshots.py  PNG capture and the retention policy
+│   └── observer.py     assembles one Observation from all of the above
+├── tests/          the judge: plans, execution and verdicts
+│   ├── models.py       test cases, steps, expectations
+│   ├── generator.py    deterministic test generation from an analysis
+│   ├── data.py         seeded test data; placeholders resolved at run time
+│   ├── executor.py     runs a plan, decides outcomes, stores evidence
+│   ├── assertions.py   expectation checks against an Observation
+│   └── results.py      typed results and run summaries
+├── debugger/       evidence and (from phase 5) root-cause analysis
+│   └── evidence.py     failure bundles: manifest, DOM, console, network, trace
+├── agent/          planning and staged AI context
+├── providers/      interchangeable AI providers
 ├── config/         typed configuration and YAML loading
 └── util/           console, logging, paths, git, redaction
 ```
 
-Modules planned for later phases (`agent/`, `browser/`, `tests/`, `debugger/`,
-`reports/`, `providers/`, `storage/`) exist as packages but are empty until
-their phase lands.
+Packages for later phases (`reports/`, `storage/`) exist but are empty until
+their phase lands. Nothing in them is stubbed with a fake implementation.
+
+## The execution pipeline
+
+```mermaid
+flowchart LR
+    P[plan] --> S[select + partition]
+    S -->|skipped, with reason| R[results]
+    S --> E[ActionExecutor]
+    E --> B[Playwright]
+    B --> O[Observer]
+    O --> A[assertions]
+    A --> V{verdict}
+    V -->|passed| R
+    V -->|failed / errored| EV[evidence bundle]
+    EV --> R
+```
+
+The one-way street matters: the browser layer produces an `Observation`, the
+assertion layer judges it, and neither asks a model for permission. An
+observation carries only what the browser reported, so "not observed" and
+"observed as empty" stay distinguishable — they lead to different verdicts.
+
+Evidence is written after the verdict, because retention depends on it. The
+final screenshot is nonetheless *captured* before the verdict exists: the page
+is gone by the time expectations have been judged, so a screenshot is taken
+every time and deleted afterwards when the test passed.
 
 ## The scan pipeline
 

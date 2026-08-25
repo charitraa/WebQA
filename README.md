@@ -30,7 +30,7 @@ WebQA is being built in phases. This is what works today.
 | 1 | `webqa init`, `webqa scan`, `webqa status` — real React/Vite/TS source analysis | **Done** |
 | 2 | `webqa plan` — structured test generation, AI provider abstraction | **Done** |
 | 3 | `webqa test` — Playwright execution, assertions, safety gate | **Done** |
-| 4 | Browser observation — screenshots, traces, evidence bundles | Partial: DOM, console and network capture work; screenshots and evidence bundles are next |
+| 4 | Browser observation — DOM, console, network, screenshots, traces, evidence bundles | **Done** |
 | 5 | Failure analysis | Not started |
 | 6 | Bug reports | Not started |
 | 7 | Test history | Not started |
@@ -295,6 +295,38 @@ documented bug and nothing spurious:
 | Delete request never sent | Handler references an undefined variable (BUG-F) |
 | Logout errors: no "Sign out" control | Cascade of BUG-G — the crash unmounts the navbar |
 
+#### Evidence for every failure
+
+Each of those nine failures leaves a directory holding what it was judged on:
+
+```text
+.webqa/evidence/20260825-124649/test-009-forgot-password/
+├── evidence.json     verdict, steps, expectations, git state, file listing
+├── page.html         the DOM the browser had, redacted
+├── page.txt          the compact page inventory
+├── console.log       messages and uncaught exceptions with stacks
+├── network.json      every request, with redacted headers and bodies
+├── screenshots/final.png
+└── trace.zip         open with `playwright show-trace`
+```
+
+The manifest names only files that exist — a screenshot that could not be
+taken is absent rather than empty, and `capture()` verifies the bytes on disk
+are a real PNG before reporting one. Credentials are stripped on the way in:
+bodies and headers by the recorders, the DOM, console text and storage values
+by the bundle writer. A passing test leaves nothing behind.
+
+`console.log` is where the source trail starts:
+
+```text
+PAGEERROR [http://localhost:5173/src/pages/Dashboard.tsx:46:29]:
+    Cannot read properties of undefined (reading 'theme')
+    at Dashboard (http://localhost:5173/src/pages/Dashboard.tsx:46:29)
+```
+
+That line is recorded as an observation — the browser said it. Turning it into
+a named root cause is phase 5's job, and is not claimed here.
+
 ---
 
 ## AI providers
@@ -364,6 +396,8 @@ browser:
   browser: chromium
   headless: false
   slow_mo: 0
+  trace: retain-on-failure
+  screenshot: retain-on-failure
 
 testing:
   timeout: 30000
@@ -435,7 +469,7 @@ Documentation:
 
 ## Limitations
 
-Known and deliberate, as of phase 1:
+Known and deliberate, as of phase 4:
 
 - Deep analysis targets React. Vue, Svelte and Angular are detected but not
   analysed.
@@ -446,8 +480,9 @@ Known and deliberate, as of phase 1:
 - Cross-file API client wrappers are resolved within a file, not across files.
 - AI-proposed tests are hypotheses (`POSSIBLE` confidence) until a browser
   runs them.
-- Screenshots, Playwright traces and evidence bundles are not wired into
-  results yet (phase 4).
+- Evidence records what the browser reported. Stack frames in a bundle are
+  browser URLs, not project files; resolving them through source maps and the
+  dependency graph is phase 5.
 - A stuck-loading defect can be masked by a crash on the same page: if the
   component throws during render, its fetch never starts.
 - Everything from phase 5 onward is not built yet.
@@ -456,8 +491,9 @@ Known and deliberate, as of phase 1:
 
 ## Roadmap
 
-Phases 4–10 in the table at the top, in order. Screenshots and evidence
-bundles next, then failure analysis and bug reports.
+Phases 5–10 in the table at the top, in order. Failure analysis next —
+mapping the evidence a failure already carries back to the source responsible
+— then bug reports and test history.
 
 ## Contributing
 

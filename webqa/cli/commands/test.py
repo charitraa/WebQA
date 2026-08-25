@@ -235,6 +235,8 @@ class _Reporter:
         )
         if result.message and result.outcome is not Outcome.PASSED:
             self.console.print(f"  [webqa.dim]{result.message}[/webqa.dim]")
+        if result.evidence_dir:
+            self.console.print(f"  [webqa.dim]Evidence: {result.evidence_dir}[/webqa.dim]")
 
 
 def _is_failure_line(line: str) -> bool:
@@ -293,6 +295,18 @@ def _print_summary(summary: RunSummary) -> None:
         for result in skipped[:8]:
             console.print(f"  [webqa.dim]{result.test_id}[/webqa.dim] {result.message}")
 
-    if summary.failed or summary.errored:
+    bundles = summary.evidence_bundles()
+    if bundles:
         console.print()
-        ok("Evidence for each failure is recorded in .webqa/reports/last-run.json")
+        ok(f"Evidence bundles for {len(bundles)} failure(s):")
+        for path in bundles[:8]:
+            console.print(f"  [webqa.dim]{path}[/webqa.dim]")
+        if len(bundles) > 8:
+            console.print(f"  [webqa.dim]... and {len(bundles) - 8} more[/webqa.dim]")
+        console.print(
+            "[webqa.dim]Each holds the screenshot, DOM, console log, network record "
+            "and trace for that failure.[/webqa.dim]"
+        )
+    elif summary.failed or summary.errored:
+        console.print()
+        ok("Results for each failure are recorded in .webqa/reports/last-run.json")
