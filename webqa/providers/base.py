@@ -28,6 +28,9 @@ from webqa.util.redaction import redact_text
 
 log = get_logger("providers")
 
+#: `finish_reason` values meaning the reply was cut off rather than completed.
+TRUNCATED_REASONS = {"length", "max_tokens", "MAX_TOKENS"}
+
 
 class ProviderError(RuntimeError):
     """The provider could not produce a usable response."""
@@ -120,6 +123,16 @@ class AIProvider(ABC):
         response = self.generate(instruction, context=context, system=system)
         payload = extract_json(response.text)
         if payload is None:
+            # A reasoning model can spend its whole budget thinking and be cut
+            # off before it writes any JSON. That is a limit to raise, not a
+            # model that cannot follow instructions, and the two need
+            # different fixes -- so say which one happened.
+            if response.finish_reason in TRUNCATED_REASONS:
+                raise ProviderError(
+                    f"{self.name} was cut off at {self.config.max_tokens} tokens before "
+                    f"returning JSON. Raise `ai.max_tokens` in .webqa/config.yaml, or "
+                    f"choose a model that does not reason at length before answering."
+                )
             raise ProviderError(
                 f"{self.name} did not return JSON (first 200 chars: {response.text[:200]!r})"
             )

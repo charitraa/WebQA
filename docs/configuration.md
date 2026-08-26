@@ -49,7 +49,7 @@ variables to read credentials from — so it is safe to commit.
 | `base_url` | provider default | The API endpoint. Required for `azure` and `custom`, which have no default. |
 | `api_version` | `2024-10-21` | Azure OpenAI only: the mandatory `api-version` query parameter. Ignored elsewhere. |
 | `temperature` | `0.0` | Deterministic by default. |
-| `max_tokens` | `4096` | Response cap. |
+| `max_tokens` | `16384` | Response cap. Reasoning models need room to think before answering; too low and the reply is cut off mid-thought. |
 | `max_context_chars` | `60000` | Hard ceiling on context handed to the model. |
 | `timeout` | `300` | Seconds to wait for one completion. |
 

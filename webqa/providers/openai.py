@@ -125,7 +125,10 @@ class NvidiaProvider(OpenAICompatibleProvider):
     """NVIDIA NIM / build.nvidia.com.
 
     OpenAI-compatible, keyed by ``NVIDIA_API_KEY``. Model ids are namespaced,
-    for example ``meta/llama-3.3-70b-instruct``.
+    for example ``nvidia/nemotron-3-super-120b-a12b``. NVIDIA retires models on
+    a published end-of-life date and then returns HTTP 410, so a default that
+    worked last month may not work today -- ``webqa status`` and the error
+    itself both name the model.
     """
 
     name = "nvidia"
@@ -142,7 +145,8 @@ class GroqProvider(OpenAICompatibleProvider):
     """Groq's hosted inference, keyed by ``GROQ_API_KEY``.
 
     Fast enough that the default ``ai.timeout`` is never the binding
-    constraint; model ids are bare, for example ``llama-3.3-70b-versatile``.
+    constraint. Groq rotates its catalogue; ``GET /openai/v1/models`` lists
+    what it serves today.
     """
 
     name = "groq"

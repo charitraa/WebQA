@@ -67,7 +67,7 @@ def test_nvidia_defaults(monkeypatch) -> None:
     provider = get_provider(config)
     assert isinstance(provider, NvidiaProvider)
     assert config.resolve_base_url() == "https://integrate.api.nvidia.com/v1"
-    assert config.resolve_model() == "meta/llama-3.1-8b-instruct"
+    assert config.resolve_model() == "nvidia/nemotron-3-nano-30b-a3b"
     assert provider.is_available()
 
 
@@ -237,9 +237,9 @@ CATALOGUE = {
     "nvidia": (
         "NVIDIA_API_KEY",
         "https://integrate.api.nvidia.com/v1",
-        "meta/llama-3.1-8b-instruct",
+        "nvidia/nemotron-3-nano-30b-a3b",
     ),
-    "groq": ("GROQ_API_KEY", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+    "groq": ("GROQ_API_KEY", "https://api.groq.com/openai/v1", "openai/gpt-oss-20b"),
     "mistral": ("MISTRAL_API_KEY", "https://api.mistral.ai/v1", "mistral-small-latest"),
     "deepseek": ("DEEPSEEK_API_KEY", "https://api.deepseek.com/v1", "deepseek-chat"),
     "openrouter": ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
@@ -320,7 +320,7 @@ def test_groq_uses_its_own_endpoint(monkeypatch) -> None:
     get_provider(AIConfig(provider="groq")).generate("hi")
 
     assert captured["url"] == "https://api.groq.com/openai/v1/chat/completions"
-    assert captured["json"]["model"] == "llama-3.3-70b-versatile"
+    assert captured["json"]["model"] == "openai/gpt-oss-20b"
 
 
 def test_custom_provider_needs_no_key_but_does_need_an_endpoint(monkeypatch) -> None:
@@ -482,3 +482,33 @@ def _recording_post(captured: dict):
         )
 
     return fake_post
+
+
+def test_a_truncated_reply_is_reported_as_truncation(monkeypatch) -> None:
+    """A reasoning model cut off mid-thought needs a different fix than one
+    that ignored the instruction, so the two errors must not read alike."""
+    config = AIConfig(provider="null", max_tokens=64)
+    provider = RecordingProvider(config, reply="We need to output a JSON object matching")
+    provider._truncated = True
+
+    def complete(system, prompt):
+        return AIResponse(
+            text=provider.reply, model="test", provider="recording", finish_reason="length"
+        )
+
+    monkeypatch.setattr(provider, "_complete", complete)
+    with pytest.raises(ProviderError, match="cut off at 64 tokens"):
+        provider.structured_output(Answer, "give me an answer")
+
+
+def test_a_complete_reply_without_json_is_reported_as_such(monkeypatch) -> None:
+    provider = RecordingProvider(AIConfig(provider="null"), reply="I would rather not.")
+
+    def complete(system, prompt):
+        return AIResponse(
+            text=provider.reply, model="test", provider="recording", finish_reason="stop"
+        )
+
+    monkeypatch.setattr(provider, "_complete", complete)
+    with pytest.raises(ProviderError, match="did not return JSON"):
+        provider.structured_output(Answer, "give me an answer")

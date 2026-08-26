@@ -98,7 +98,9 @@ class AIConfig(BaseModel):
     api_key_env: str | None = None
     base_url: str | None = None
     temperature: float = 0.0
-    max_tokens: int = 4096
+    #: Generous because a reasoning model spends most of its budget thinking
+    #: before it writes the JSON, and a cap it never reaches costs nothing.
+    max_tokens: int = 16_384
     #: Hard cap on how many characters of context are handed to the model.
     max_context_chars: int = 60_000
     #: Seconds to wait for a single completion before giving up. Large hosted
@@ -175,11 +177,11 @@ PROVIDER_BASE_URLS: dict[str, str] = {
 #: report a missing model rather than inventing one.
 PROVIDER_DEFAULT_MODELS: dict[str, str] = {
     "openai": "gpt-4o-mini",
-    "nvidia": "meta/llama-3.1-8b-instruct",
+    "nvidia": "nvidia/nemotron-3-nano-30b-a3b",
     "ollama": "llama3.1",
     "anthropic": "claude-sonnet-4-5",
     "gemini": "gemini-2.0-flash",
-    "groq": "llama-3.3-70b-versatile",
+    "groq": "openai/gpt-oss-20b",
     "mistral": "mistral-small-latest",
     "deepseek": "deepseek-chat",
     "openrouter": "openai/gpt-4o-mini",

@@ -20,12 +20,12 @@ than degrading into invented output.
 
 | Provider | `ai.provider` | Key env var | Default endpoint | Default model |
 |----------|---------------|-------------|------------------|---------------|
-| NVIDIA NIM | `nvidia` | `NVIDIA_API_KEY` | `https://integrate.api.nvidia.com/v1` | `meta/llama-3.1-8b-instruct` |
+| NVIDIA NIM | `nvidia` | `NVIDIA_API_KEY` | `https://integrate.api.nvidia.com/v1` | `nvidia/nemotron-3-nano-30b-a3b` |
 | OpenAI | `openai` | `OPENAI_API_KEY` | `https://api.openai.com/v1` | `gpt-4o-mini` |
 | Azure OpenAI | `azure` | `AZURE_OPENAI_API_KEY` | *your resource* | *your deployment* |
 | Anthropic | `anthropic` | `ANTHROPIC_API_KEY` | `https://api.anthropic.com/v1` | `claude-sonnet-4-5` |
 | Google Gemini | `gemini` | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta` | `gemini-2.0-flash` |
-| Groq | `groq` | `GROQ_API_KEY` | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
+| Groq | `groq` | `GROQ_API_KEY` | `https://api.groq.com/openai/v1` | `openai/gpt-oss-20b` |
 | Mistral | `mistral` | `MISTRAL_API_KEY` | `https://api.mistral.ai/v1` | `mistral-small-latest` |
 | DeepSeek | `deepseek` | `DEEPSEEK_API_KEY` | `https://api.deepseek.com/v1` | `deepseek-chat` |
 | OpenRouter | `openrouter` | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` |
@@ -37,6 +37,12 @@ than degrading into invented output.
 Everything except Anthropic and Gemini speaks the OpenAI chat-completions wire
 format, so they share one implementation and differ only in defaults. Adding
 the next one is a subclass and two dictionary entries.
+
+The endpoints and key variables above are part of each provider's API. The
+**default models are a starting point, not a guarantee** — see
+[Model ids go stale](#model-ids-go-stale). The NVIDIA, Groq and Gemini defaults
+were confirmed against a live account; the others were not, so check the error
+message if a first request 404s.
 
 ### Two providers that guess nothing
 
@@ -91,9 +97,21 @@ ai:
   provider: groq
 ```
 
-DeepSeek's `deepseek-reasoner` emits a long chain of thought before its answer.
-`structured_output` still finds the JSON, but raise `max_tokens` if replies come
-back truncated.
+### Reasoning models
+
+Many current models — DeepSeek's `deepseek-reasoner`, NVIDIA's Nemotron line —
+emit a long chain of thought before their answer. `structured_output` still
+finds the JSON afterwards, but if `max_tokens` runs out mid-thought the reply
+is cut off before any JSON is written. WebQA reports that as truncation and
+names the setting, rather than as a model that ignored the instruction:
+
+```
+nvidia was cut off at 4096 tokens before returning JSON. Raise `ai.max_tokens`
+in .webqa/config.yaml, or choose a model that does not reason at length.
+```
+
+The default of 16,384 is set with that in mind. A cap the model never reaches
+costs nothing.
 
 ## OpenRouter
 
@@ -117,27 +135,43 @@ export NVIDIA_API_KEY=nvapi-...
 ```yaml
 ai:
   provider: nvidia
-  model: meta/llama-3.1-8b-instruct
+  model: nvidia/nemotron-3-nano-30b-a3b
   temperature: 0.0
-  max_tokens: 4096
+  max_tokens: 16384
   timeout: 300
 ```
 
-Any model id from build.nvidia.com works, for example
-`meta/llama-3.3-70b-instruct`, `nvidia/llama-3.3-nemotron-super-49b-v1` or
-`deepseek-ai/deepseek-r1`.
+### Model ids go stale
+
+NVIDIA retires models on a published end-of-life date and then answers with
+HTTP 410; Groq rotates its catalogue and answers 404. **A default that worked
+last month may not work today.** Both errors name the model, so the fix is
+usually one line of config.
+
+List what a provider serves right now:
+
+```bash
+curl -s https://integrate.api.nvidia.com/v1/models \
+  -H "Authorization: Bearer $NVIDIA_API_KEY" | jq -r '.data[].id' | sort
+
+curl -s https://api.groq.com/openai/v1/models \
+  -H "Authorization: Bearer $GROQ_API_KEY" | jq -r '.data[].id' | sort
+```
+
+Note that NVIDIA lists more models than it will actually serve you: an id that
+appears in that list can still return `404 Function not found`.
 
 ### Choose the model for latency, not size
 
-Measured against the bundled demo app (a ~900-token prompt), on a standard
-account:
+Measured from this repository against NVIDIA, on a standard account:
 
 | Model | Time to first full reply |
 |-------|--------------------------|
-| `meta/llama-3.1-8b-instruct` | under 1 second |
-| `meta/llama-3.3-70b-instruct` | over 250 seconds, often timing out |
+| `nvidia/nemotron-3-nano-30b-a3b` | ~0.9 s |
+| `nvidia/nemotron-3-super-120b-a12b` | ~3 s |
+| `nvidia/nemotron-3.5-lightning-30b-a3b` | ~37 s |
 
-Large models on shared capacity queue heavily. The 8B default answers
+Large models on shared capacity queue heavily. The nano default answers
 immediately and is more than capable of proposing test cases, because the hard
 work — understanding the application — was already done by the analyzer. Pick a
 bigger model only if you find its proposals meaningfully better, and raise

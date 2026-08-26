@@ -19,11 +19,11 @@ testing:
   max_steps: 40
 ai:
   provider: nvidia
-  model: meta/llama-3.1-8b-instruct
+  model: nvidia/nemotron-3-nano-30b-a3b
   api_key_env: null
   base_url: null
   temperature: 0.0
-  max_tokens: 4096
+  max_tokens: 16384
   max_context_chars: 60000
   timeout: 300
 auth:
