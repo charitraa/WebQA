@@ -25,8 +25,11 @@ webqa/
 ├── analyzer/       source understanding (no browser, no AI)
 │   ├── context.py      one filesystem walk, one parse per file
 │   ├── tsparse.py      tree-sitter facade for JS/TS/JSX
+│   ├── sfc.py          .vue / .svelte block splitting, positions preserved
+│   ├── markup.py       Vue and Svelte template scanner
+│   ├── templates.py    components, forms and elements inside SFCs
 │   ├── framework.py    stack detection from manifests
-│   ├── routes.py       React Router + file-based routing
+│   ├── routes.py       React Router, Vue Router + file-based routing
 │   ├── components.py   components, hooks, props, handlers
 │   ├── forms.py        forms, fields, labels, validation
 │   ├── elements.py     buttons and links
@@ -75,6 +78,10 @@ webqa/
 │   ├── context.py      staged context: planning, execution, debugging
 │   └── fixer.py        anchored edits, validation, backups, revert
 ├── providers/      interchangeable AI providers
+│   ├── base.py         the two-method interface; redaction and capping
+│   ├── openai.py       the OpenAI wire format and everyone who copied it
+│   ├── azure.py        Azure OpenAI: deployment in the path, api-key header
+│   └── anthropic.py · gemini.py   the two that speak their own format
 ├── config/         typed configuration and YAML loading
 └── util/           console, logging, paths, git, redaction
 ```

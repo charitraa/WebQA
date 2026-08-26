@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from webqa.analyzer.models import ProjectAnalysis
@@ -130,11 +131,14 @@ def _print_routes(analysis: ProjectAnalysis) -> None:
     table.add_column("Protected", justify="center")
     table.add_column("Source", style="webqa.dim")
     for route in analysis.routes:
+        # Source data is escaped: a SvelteKit path such as `routes/[id]/+page`
+        # is otherwise read as Rich markup and silently disappears from the
+        # output, leaving a source reference that points at no file.
         table.add_row(
-            route.path,
-            route.component or "[webqa.dim]-[/webqa.dim]",
+            escape(route.path),
+            escape(route.component) if route.component else "[webqa.dim]-[/webqa.dim]",
             "[webqa.warn]yes[/webqa.warn]" if route.is_protected else "",
-            str(route.source),
+            escape(str(route.source)),
         )
     console.print(table)
 
@@ -154,11 +158,11 @@ def _print_forms(analysis: ProjectAnalysis) -> None:
         if len(form.fields) > 6:
             field_names += f" (+{len(form.fields) - 6})"
         table.add_row(
-            form.component or "-",
-            field_names,
-            form.submit_label or "-",
-            ", ".join(form.routes) or "-",
-            str(form.source),
+            escape(form.component or "-"),
+            escape(field_names),
+            escape(form.submit_label or "-"),
+            escape(", ".join(form.routes) or "-"),
+            escape(str(form.source)),
         )
     console.print(table)
 
@@ -174,10 +178,10 @@ def _print_apis(analysis: ProjectAnalysis) -> None:
     for call in analysis.api_calls:
         table.add_row(
             call.method,
-            call.url_template,
+            escape(call.url_template),
             "yes" if call.sends_auth else "",
             "yes" if call.has_error_handling else "[webqa.warn]no[/webqa.warn]",
-            str(call.source),
+            escape(str(call.source)),
         )
     console.print(table)
 
@@ -194,7 +198,11 @@ def _print_apis(analysis: ProjectAnalysis) -> None:
                 else ("no" if endpoint.auth_required is False else "?")
             )
             table.add_row(
-                endpoint.method, endpoint.path, endpoint.framework, auth, str(endpoint.source)
+                endpoint.method,
+                escape(endpoint.path),
+                escape(endpoint.framework),
+                auth,
+                escape(str(endpoint.source)),
             )
         console.print(table)
 

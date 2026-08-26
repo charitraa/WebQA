@@ -1,15 +1,23 @@
 """Client-side route discovery.
 
-Two declaration styles are supported for React Router, plus file-based routing
-for Next.js:
+Four declaration styles, across the frameworks WebQA understands:
 
 * JSX: ``<Route path="/login" element={<Login />} />`` including nesting,
   ``index`` routes and layout routes.
 * Object: ``createBrowserRouter([{ path: "/login", element: <Login /> }])``
   and ``useRoutes([...])``.
+* Vue Router: ``createRouter({ history, routes: [{ path, component }] })``,
+  including ``children`` and ``meta: { requiresAuth: true }``.
+* File-based: Next.js ``pages/`` and ``app/``, Nuxt ``pages/``, and
+  SvelteKit ``src/routes/`` with its ``+page`` convention.
 
 Protected routes are recognised when the rendered element is wrapped in a
-guard component, or when the route is nested under such a wrapper.
+guard component, when the route is nested under such a wrapper, or when route
+``meta`` declares that authentication is required.
+
+File-based routing is gated on a framework that actually routes by filename
+being present. A React Router SPA also keeps components in ``src/pages/``, and
+treating those filenames as URLs would invent routes the app does not serve.
 """
 
 from __future__ import annotations
@@ -40,6 +48,20 @@ ROUTER_FACTORY_CALLS = {
     "createMemoryRouter",
     "createRoutesFromElements",
     "useRoutes",
+}
+#: Vue Router takes an options object whose ``routes`` property holds the array.
+ROUTER_OPTIONS_CALLS = {"createRouter"}
+
+#: Route ``meta`` keys that declare the route needs a signed-in user.
+META_AUTH_KEYS = {
+    "requiresauth",
+    "requireauth",
+    "requiresAuthentication".lower(),
+    "auth",
+    "authrequired",
+    "protected",
+    "requireslogin",
+    "requireslogin".lower(),
 }
 
 #: Components whose presence around a route element implies authentication.
@@ -211,14 +233,21 @@ class RouteAnalyzer:
 
     def _collect_object_routes(self, parsed: ParsedFile) -> None:
         for call in iter_calls(parsed.root, parsed):
-            if call.method_name not in ROUTER_FACTORY_CALLS:
-                continue
             if not call.arguments:
                 continue
             first = call.arguments[0]
-            if first.type != "array":
+
+            if call.method_name in ROUTER_FACTORY_CALLS and first.type == "array":
+                array = first
+            elif call.method_name in ROUTER_OPTIONS_CALLS and first.type == "object":
+                # Vue Router: createRouter({ history: ..., routes: [...] })
+                array = _routes_array(object_properties(first, parsed).get("routes"), parsed)
+                if array is None:
+                    continue
+            else:
                 continue
-            for element in array_elements(first):
+
+            for element in array_elements(array):
                 self._walk_route_object(element, parsed, parent_path=None, inherited=None)
 
     def _walk_route_object(
@@ -250,11 +279,17 @@ class RouteAnalyzer:
                     component = name
             if component is None and names:
                 component = names[-1]
+            if component is None:
+                component = _lazy_component_name(value, parsed)
             break
+
+        if protection is None:
+            protection = _meta_protection(properties.get("meta"), parsed)
 
         path = _join_paths(parent_path, raw_path or "")
         children = properties.get("children")
         has_children = children is not None and children.type == "array"
+        lazy = "lazy" in properties or _is_lazy_import(properties, parsed)
 
         if raw_path is not None or is_index:
             self.routes.append(
@@ -268,7 +303,7 @@ class RouteAnalyzer:
                     is_protected=protection is not None,
                     protection_evidence=protection,
                     parent_path=parent_path,
-                    lazy="lazy" in properties,
+                    lazy=lazy,
                     declaration="router-object",
                     confidence=Confidence.CONFIRMED,
                 )
@@ -288,20 +323,34 @@ class RouteAnalyzer:
         also keeps components in ``src/pages/``, and treating those filenames
         as URLs invents routes the application does not serve.
         """
-        if not self._uses_file_based_routing():
+        frameworks = self._file_routing_frameworks()
+        if not frameworks:
             return
         root = self.context.root
-        bases = (
-            (root / "pages", "pages"),
-            (root / "app", "app"),
-            (root / "src" / "pages", "pages"),
-            (root / "src" / "app", "app"),
-        )
+        bases: list[tuple[Path, str]] = []
+        if frameworks & {"SvelteKit"}:
+            bases += [(root / "src" / "routes", "sveltekit"), (root / "routes", "sveltekit")]
+        if frameworks & {"Nuxt"}:
+            bases += [(root / "pages", "nuxt"), (root / "src" / "pages", "nuxt")]
+        if frameworks & {"Next.js", "Remix", "Gatsby"}:
+            bases += [
+                (root / "pages", "pages"),
+                (root / "app", "app"),
+                (root / "src" / "pages", "pages"),
+                (root / "src" / "app", "app"),
+            ]
+
+        suffixes = {
+            "sveltekit": {".svelte"},
+            "nuxt": {".vue"},
+            "pages": {".tsx", ".jsx", ".ts", ".js"},
+            "app": {".tsx", ".jsx", ".ts", ".js"},
+        }
         for base, style in bases:
             if not base.is_dir():
                 continue
             for path in sorted(base.rglob("*")):
-                if not path.is_file() or path.suffix.lower() not in {".tsx", ".jsx", ".ts", ".js"}:
+                if not path.is_file() or path.suffix.lower() not in suffixes[style]:
                     continue
                 route_path = _file_route_path(path, base, style)
                 if route_path is None:
@@ -309,19 +358,26 @@ class RouteAnalyzer:
                 self.routes.append(
                     Route(
                         path=route_path,
-                        component=path.stem,
+                        component=_file_component_name(path, style),
                         source=_ref_for(path, self.context),
                         params=_extract_params(route_path),
+                        is_layout=path.stem.startswith("+layout"),
                         declaration="file-based",
                         confidence=Confidence.LIKELY,
                     )
                 )
 
-    def _uses_file_based_routing(self) -> bool:
-        """True only when a framework that routes by filename is in use."""
+    def _file_routing_frameworks(self) -> set[str]:
+        """Which filename-routing frameworks this project actually uses.
+
+        Returned as a set rather than a boolean because the conventions differ:
+        SvelteKit routes ``src/routes/**/+page.svelte``, Nuxt routes
+        ``pages/**/*.vue``, and Next.js routes both ``pages/`` and ``app/``.
+        Applying the wrong one to the right directory invents routes.
+        """
         frameworks = self.context.shared.get("frameworks") or []
         names = {getattr(f, "name", "") for f in frameworks}
-        return bool(names & {"Next.js", "Nuxt", "Remix", "Gatsby", "SvelteKit"})
+        return names & {"Next.js", "Nuxt", "Remix", "Gatsby", "SvelteKit"}
 
     # -- helpers -----------------------------------------------------------
 
@@ -417,6 +473,88 @@ def _normalise(path: str) -> str:
     return path or "/"
 
 
+_DYNAMIC_IMPORT_RE = re.compile(r"""import\s*\(\s*['"]([^'"]+)['"]""")
+
+
+def _lazy_component_name(value: Node | None, parsed: ParsedFile) -> str | None:
+    """The component behind ``() => import('../views/Dashboard.vue')``.
+
+    Vue and Nuxt route almost everything through a dynamic import, so without
+    this the majority of a Vue app's routes would name no component at all.
+    The module's file stem is the component's name in both frameworks, so this
+    reads a fact off the path rather than inferring one.
+    """
+    if value is None:
+        return None
+    match = _DYNAMIC_IMPORT_RE.search(parsed.text(value))
+    if match is None:
+        return None
+    stem = match.group(1).rsplit("/", 1)[-1]
+    for suffix in (".vue", ".svelte", ".tsx", ".jsx", ".ts", ".js"):
+        if stem.lower().endswith(suffix):
+            stem = stem[: -len(suffix)]
+            break
+    return stem or None
+
+
+def _is_lazy_import(properties: dict[str, Node], parsed: ParsedFile) -> bool:
+    for key in ("component", "Component", "element"):
+        value = properties.get(key)
+        if value is not None and _DYNAMIC_IMPORT_RE.search(parsed.text(value)):
+            return True
+    return False
+
+
+def _routes_array(node: Node | None, parsed: ParsedFile) -> Node | None:
+    """The array behind a router's ``routes`` option.
+
+    Almost every Vue application writes ``const routes = [...]`` and then
+    ``createRouter({ history, routes })``, so the property is usually a
+    reference rather than the array itself and has to be followed back to its
+    declaration in the same file.
+    """
+    if node is None:
+        return None
+    if node.type == "array":
+        return node
+    if node.type not in {"identifier", "shorthand_property_identifier"}:
+        return None
+
+    name = parsed.text(node)
+    for declarator in iter_nodes(parsed.root, {"variable_declarator"}):
+        name_node = declarator.child_by_field_name("name")
+        value_node = declarator.child_by_field_name("value")
+        if name_node is None or value_node is None:
+            continue
+        if parsed.text(name_node) != name:
+            continue
+        if value_node.type == "array":
+            return value_node
+        # `const routes: RouteRecordRaw[] = [...]` wraps the array in a
+        # type annotation node in some grammar versions.
+        for child in value_node.named_children:
+            if child.type == "array":
+                return child
+    return None
+
+
+def _meta_protection(meta: Node | None, parsed: ParsedFile) -> str | None:
+    """Read ``meta: { requiresAuth: true }`` as a protection declaration.
+
+    Only a literal ``true`` counts. ``requiresAuth: someFlag`` is a value this
+    analyzer cannot evaluate, and guessing it either way would put a wrong
+    claim into the plan.
+    """
+    if meta is None or meta.type != "object":
+        return None
+    for key, value in object_properties(meta, parsed).items():
+        if key.lower().replace("_", "") not in META_AUTH_KEYS:
+            continue
+        if value is not None and parsed.text(value).strip() == "true":
+            return f"route meta declares {key}: true"
+    return None
+
+
 def _extract_params(path: str) -> list[RouteParam]:
     params = [RouteParam(name=m.group(1), kind="dynamic") for m in _PARAM_RE.finditer(path)]
     if _SPLAT_RE.search(path):
@@ -424,11 +562,58 @@ def _extract_params(path: str) -> list[RouteParam]:
     return params
 
 
+def _file_component_name(path: Path, style: str) -> str:
+    """SvelteKit names every route file ``+page``; the directory identifies it."""
+    if style == "sveltekit":
+        from webqa.analyzer.templates import component_name
+
+        return component_name(str(path))
+    return path.stem
+
+
 def _file_route_path(path: Path, base: Path, style: str) -> str | None:
-    """Map a Next.js file path to its URL path."""
+    """Map a file path to the URL it serves, per that framework's convention."""
     rel = path.relative_to(base)
     parts = list(rel.parts)
     stem = Path(parts[-1]).stem
+
+    if style == "sveltekit":
+        # Only `+page.svelte` and `+layout.svelte` are addressable; `+server`,
+        # `+page.ts` loaders and plain components in the tree are not.
+        if not (stem.startswith("+page") or stem.startswith("+layout")):
+            return None
+        parts = parts[:-1]
+        segments: list[str] = []
+        for part in parts:
+            if part.startswith("(") and part.endswith(")"):
+                continue  # SvelteKit group, contributes no URL segment
+            if part.startswith("[...") and part.endswith("]"):
+                segments.append("*")
+            elif part.startswith("[[") and part.endswith("]]"):
+                segments.append(":" + part[2:-2].split("=")[0] + "?")
+            elif part.startswith("[") and part.endswith("]"):
+                # `[id=integer]` is a param with a matcher; the matcher is not
+                # part of the URL.
+                segments.append(":" + part[1:-1].split("=")[0])
+            else:
+                segments.append(part)
+        return _normalise("/" + "/".join(segments))
+
+    if style == "nuxt":
+        if stem.startswith("_"):
+            return None
+        parts = parts[:-1] + ([] if stem == "index" else [stem])
+        segments = []
+        for part in parts:
+            if part.startswith("[...") and part.endswith("]"):
+                segments.append("*")
+            elif part.startswith("[") and part.endswith("]"):
+                segments.append(":" + part[1:-1])
+            elif part.startswith("_"):
+                segments.append(":" + part[1:])  # Nuxt 2 dynamic segment
+            else:
+                segments.append(part)
+        return _normalise("/" + "/".join(segments))
 
     if style == "app":
         if stem not in {"page", "route"}:

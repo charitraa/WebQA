@@ -24,6 +24,7 @@ from webqa.analyzer.forms import FormAnalyzer
 from webqa.analyzer.framework import detect_frameworks
 from webqa.analyzer.models import ProjectAnalysis
 from webqa.analyzer.routes import RouteAnalyzer
+from webqa.analyzer.templates import SFCAnalyzer
 from webqa.analyzer.workflows import WorkflowAnalyzer
 from webqa.config.models import WebQAConfig
 from webqa.util import git
@@ -75,6 +76,15 @@ class ProjectScanner:
 
         self.on_progress("Discovering interactive elements")
         elements = ElementAnalyzer(context).analyze()
+
+        # Single-file components carry their markup outside JavaScript, so the
+        # JSX analyzers above see nothing in them. Their scripts were already
+        # covered -- they are parsed as JS -- but buttons, forms and the
+        # component itself have to be read from the template.
+        sfc = SFCAnalyzer(context).analyze()
+        components += sfc.components
+        forms += sfc.forms
+        elements += sfc.elements
 
         self.on_progress("Discovering API calls")
         api_calls = ApiAnalyzer(context).analyze()

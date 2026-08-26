@@ -139,3 +139,107 @@ def test_path_matching_treats_params_as_wildcards() -> None:
     assert _paths_match("/api/posts/5", "/api/posts/:id")
     assert not _paths_match("/api/posts", "/api/users")
     assert not _paths_match("/api/posts", "/api/posts/:id")
+
+
+# -- path aliases ---------------------------------------------------------
+
+
+def test_sveltekit_lib_alias_is_followed(write_project, project_context) -> None:
+    """`$lib` is SvelteKit's own alias, so the chain must not stop at it."""
+    root = write_project(
+        {
+            "src/lib/api.ts": """
+            export async function deletePost(id) {
+              return fetch(`/api/posts/${id}`, { method: 'DELETE' })
+            }
+            """,
+            "src/routes/posts/[id]/+page.svelte": """<script>
+              import { deletePost } from '$lib/api'
+              async function onDelete() { await deletePost(1) }
+            </script>
+            <button on:click={onDelete}>Delete</button>
+            """,
+        }
+    )
+    graph = _build_graph(project_context(root))
+    assert _has_call_edge(graph, "onDelete", "DELETE /api/posts/:id")
+
+
+def test_tsconfig_path_aliases_are_followed(write_project, project_context) -> None:
+    root = write_project(
+        {
+            "tsconfig.json": """{
+              // a comment, which tsconfig allows and json does not
+              "compilerOptions": {
+                "baseUrl": ".",
+                "paths": { "@/*": ["src/*"] },
+              }
+            }""",
+            "src/api/client.ts": """
+            export async function login(email, password) {
+              return fetch('/api/auth/login', { method: 'POST' })
+            }
+            """,
+            "src/views/Login.vue": """<template>
+              <form @submit.prevent="onSubmit"><button type="submit">Go</button></form>
+            </template>
+            <script setup>
+            import { login } from '@/api/client'
+            async function onSubmit() { await login('a', 'b') }
+            </script>
+            """,
+        }
+    )
+    graph = _build_graph(project_context(root))
+    assert _has_call_edge(graph, "onSubmit", "POST /api/auth/login")
+
+
+def test_an_undeclared_alias_is_not_guessed(write_project, project_context) -> None:
+    """Without a tsconfig saying so, `@/` maps to nothing."""
+    root = write_project(
+        {
+            "src/api/client.ts": "export async function login() { return fetch('/api/auth/login', { method: 'POST' }) }",
+            "src/views/Login.vue": """<template><button @click="onSubmit">Go</button></template>
+            <script setup>
+            import { login } from '@/api/client'
+            async function onSubmit() { await login() }
+            </script>
+            """,
+        }
+    )
+    graph = _build_graph(project_context(root))
+    assert not _has_call_edge(graph, "onSubmit", "POST /api/auth/login")
+
+
+def _build_graph(context):
+    from webqa.analyzer.api import ApiAnalyzer
+    from webqa.analyzer.backend import BackendAnalyzer
+    from webqa.analyzer.components import ComponentAnalyzer
+    from webqa.analyzer.dependencies import DependencyAnalyzer
+    from webqa.analyzer.elements import ElementAnalyzer
+    from webqa.analyzer.forms import FormAnalyzer
+    from webqa.analyzer.routes import RouteAnalyzer
+    from webqa.analyzer.templates import SFCAnalyzer
+
+    routes = RouteAnalyzer(context).analyze()
+    components = ComponentAnalyzer(context).analyze()
+    forms = FormAnalyzer(context).analyze()
+    elements = ElementAnalyzer(context).analyze()
+    sfc = SFCAnalyzer(context).analyze()
+    components += sfc.components
+    forms += sfc.forms
+    elements += sfc.elements
+    api_calls = ApiAnalyzer(context).analyze()
+    endpoints = BackendAnalyzer(context).analyze()
+    return DependencyAnalyzer(context).build(
+        routes, components, forms, elements, api_calls, endpoints
+    )
+
+
+def _has_call_edge(graph, handler: str, api: str) -> bool:
+    return any(
+        str(edge.relation) == "calls"
+        and handler in edge.source_id
+        and api.split()[0].lower() in edge.target_id.lower()
+        for edge in graph.edges
+    )

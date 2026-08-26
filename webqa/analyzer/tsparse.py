@@ -95,11 +95,18 @@ class ParsedFile:
         )
 
 
-def parse_file(path: Path, rel_path: str, source: bytes | None = None) -> ParsedFile:
-    """Parse *path*. ``source`` may be supplied to avoid a second read."""
+def parse_file(
+    path: Path, rel_path: str, source: bytes | None = None, kind: str | None = None
+) -> ParsedFile:
+    """Parse *path*. ``source`` may be supplied to avoid a second read.
+
+    *kind* overrides grammar selection, which a single-file component needs:
+    its script is TypeScript or JavaScript regardless of the ``.vue`` suffix,
+    and the TSX grammar would misread a ``<T>`` type assertion as a tag.
+    """
     if source is None:
         source = path.read_bytes()
-    kind = language_kind(path)
+    kind = kind or language_kind(path)
     parser = Parser(_language_for(kind))
     tree = parser.parse(source)
     parsed = ParsedFile(

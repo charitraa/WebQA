@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from webqa.analyzer.models import AnalysisWarning, ScanStats
+from webqa.analyzer.sfc import SFC_SUFFIXES, markup_source, script_kind, split_sfc
 from webqa.analyzer.tsparse import SUPPORTED_SUFFIXES, ParsedFile, parse_file
 from webqa.config.models import ScanConfig
 from webqa.util.logging import get_logger
@@ -52,7 +53,16 @@ class SourceFile:
 
     @property
     def is_js_like(self) -> bool:
-        return self.suffix in SUPPORTED_SUFFIXES
+        """Whether this file's script can be handed to the JS/TS grammar.
+
+        A single-file component counts: its script region is ordinary
+        JavaScript or TypeScript once the markup around it is masked out.
+        """
+        return self.suffix in SUPPORTED_SUFFIXES or self.suffix in SFC_SUFFIXES
+
+    @property
+    def is_sfc(self) -> bool:
+        return self.suffix in SFC_SUFFIXES
 
 
 @dataclass
@@ -82,11 +92,22 @@ class SourceIndex:
                 yield source
 
     def parsed_js(self) -> Iterator[ParsedFile]:
-        """Yield every successfully parsed JS/TS file."""
+        """Yield every successfully parsed JS/TS file.
+
+        Single-file components are included, represented by their script
+        region. Positions are preserved by the masking in
+        :mod:`webqa.analyzer.sfc`, so an API call found in a ``.vue`` file
+        reports the line it occupies in that file.
+        """
         for source in self.js_files():
             parsed = self.get_parsed(source)
             if parsed is not None:
                 yield parsed
+
+    def sfc_files(self) -> Iterator[SourceFile]:
+        for source in self.files:
+            if source.is_sfc:
+                yield source
 
     def get_parsed(self, source: SourceFile) -> ParsedFile | None:
         if source._parse_failed:
@@ -95,14 +116,46 @@ class SourceIndex:
         if cached is not None:
             return cached
         try:
-            parsed = parse_file(source.path, source.rel_path)
+            if source.is_sfc:
+                parsed = _parse_sfc_script(source)
+            else:
+                parsed = parse_file(source.path, source.rel_path)
         except Exception as exc:  # noqa: BLE001 - a bad file must not abort a scan
             log.debug("parse failed for %s: %s", source.rel_path, exc)
             source._parse_failed = True
             self.stats.parse_errors += 1
             return None
+        if parsed is None:
+            source._parse_failed = True
+            return None
         self.parsed[source.rel_path] = parsed
         return parsed
+
+    def get_markup(self, source: SourceFile) -> bytes | None:
+        """The markup region of an SFC, other regions masked to spaces."""
+        if not source.is_sfc:
+            return None
+        raw = source.path.read_bytes() if source._text is None else source.text().encode("utf-8")
+        return markup_source(raw, source.suffix)
+
+
+def _parse_sfc_script(source: SourceFile) -> ParsedFile | None:
+    """Parse the ``<script>`` of a single-file component.
+
+    Returns ``None`` for a component with no script at all -- a presentational
+    ``.vue`` file is legitimate, and counting it as a parse error would report
+    a problem that does not exist.
+    """
+    raw = source.path.read_bytes()
+    document = split_sfc(raw, source.suffix)
+    if not document.has_script():
+        return None
+    return parse_file(
+        source.path,
+        source.rel_path,
+        source=document.script_source(),
+        kind=script_kind(document, source.path),
+    )
 
 
 @dataclass
@@ -131,7 +184,7 @@ def walk_source_files(root: Path, scan_config: ScanConfig) -> SourceIndex:
     """
     index = SourceIndex(root=root)
     excluded = set(scan_config.exclude_dirs)
-    wanted_suffixes = SUPPORTED_SUFFIXES | BACKEND_SUFFIXES
+    wanted_suffixes = SUPPORTED_SUFFIXES | BACKEND_SUFFIXES | SFC_SUFFIXES
 
     roots: list[Path] = []
     if scan_config.source_dirs:

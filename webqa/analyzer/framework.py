@@ -26,6 +26,8 @@ NPM_FRAMEWORKS: dict[str, tuple[str, str]] = {
     "preact": ("Preact", "frontend"),
     "next": ("Next.js", "meta-framework"),
     "nuxt": ("Nuxt", "meta-framework"),
+    "@sveltejs/kit": ("SvelteKit", "meta-framework"),
+    "@nuxt/kit": ("Nuxt", "meta-framework"),
     "@remix-run/react": ("Remix", "meta-framework"),
     "gatsby": ("Gatsby", "meta-framework"),
     "vite": ("Vite", "build"),
@@ -34,6 +36,16 @@ NPM_FRAMEWORKS: dict[str, tuple[str, str]] = {
     "@rsbuild/core": ("Rsbuild", "build"),
     "esbuild": ("esbuild", "build"),
     "typescript": ("TypeScript", "language"),
+    "@vue/compiler-sfc": ("Vue", "frontend"),
+    "pinia": ("Pinia", "state"),
+    "vuex": ("Vuex", "state"),
+    "svelte-routing": ("Svelte Routing", "router"),
+    "@sveltejs/adapter-auto": ("SvelteKit", "meta-framework"),
+    "vee-validate": ("VeeValidate", "forms"),
+    "@vueuse/core": ("VueUse", "utility"),
+    "vuetify": ("Vuetify", "ui-library"),
+    "element-plus": ("Element Plus", "ui-library"),
+    "primevue": ("PrimeVue", "ui-library"),
     "react-router-dom": ("React Router", "router"),
     "react-router": ("React Router", "router"),
     "@tanstack/react-router": ("TanStack Router", "router"),
@@ -272,12 +284,27 @@ class FrameworkDetector:
                     )
                 )
 
+        # SvelteKit is a directory convention as much as a dependency: a
+        # `src/routes` tree next to a svelte.config is what makes filenames
+        # into URLs, and it is worth recognising even in a project whose
+        # manifest could not be read.
+        if list(self.root.glob("svelte.config.*")) and (self.root / "src" / "routes").is_dir():
+            found.append(
+                FrameworkInfo(
+                    name="SvelteKit",
+                    category="meta-framework",
+                    confidence=Confidence.CONFIRMED,
+                    evidence=["svelte.config present alongside src/routes/"],
+                )
+            )
+
         for pattern, info in (
             ("vite.config.*", ("Vite", "build")),
             ("next.config.*", ("Next.js", "meta-framework")),
             ("tsconfig.json", ("TypeScript", "language")),
             ("svelte.config.*", ("Svelte", "frontend")),
             ("nuxt.config.*", ("Nuxt", "meta-framework")),
+            ("vue.config.*", ("Vue", "frontend")),
             ("playwright.config.*", ("Playwright Test", "testing")),
         ):
             matches = list(self.root.glob(pattern))
@@ -322,6 +349,7 @@ _CATEGORY_ORDER = {
     "orm": 14,
     "server": 15,
     "testing": 16,
+    "utility": 17,
 }
 
 

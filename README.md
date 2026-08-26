@@ -36,7 +36,7 @@ WebQA is being built in phases. This is what works today.
 | 7 | Test history — runs, results, bug sightings, change detection | **Done** |
 | 8 | Regression testing — baselines, verdicts, regression gate | **Done** |
 | 9 | AI fixing — anchored edits, confirmation, backups, verification | **Done** |
-| 10 | More frameworks and AI providers | Not started |
+| 10 | More frameworks and AI providers | **In progress** — Vue, Nuxt, Svelte, SvelteKit and 8 more providers landed |
 
 Commands from unbuilt phases are not registered and not faked.
 
@@ -183,10 +183,10 @@ Forms                     6
 API calls (client)       12
 API endpoints (backend)  13
 Authentication flows      7
-Buttons / links          19
+Buttons / links          20
 Potential workflows      19
 
-19 files scanned, 0 skipped, 0 parse errors in 0.14s
+19 files scanned, 0 skipped, 0 parse errors in 0.18s
 ```
 
 Every one of those numbers comes from parsing your source. None are hard-coded.
@@ -563,9 +563,25 @@ are rejected with the reason recorded. See
 
 ## Supported frameworks
 
-**Frontend (analysed in depth):** React with Vite, TypeScript and JavaScript.
-Routing via React Router (both `<Route>` JSX and `createBrowserRouter`
-objects), plus Next.js file-based routing.
+**Frontend (analysed in depth):**
+
+| Framework | Components | Routing | Forms & elements |
+|-----------|-----------|---------|------------------|
+| React | JSX / TSX | React Router (`<Route>` and `createBrowserRouter`) | JSX |
+| Next.js | JSX / TSX | file-based, `pages/` and `app/` | JSX |
+| Vue 3 | `.vue` SFCs, Options and `<script setup>` | Vue Router (`createRouter`, `children`, `meta`) | templates |
+| Nuxt | `.vue` SFCs | file-based, `pages/` | templates |
+| Svelte | `.svelte` components | — | templates |
+| SvelteKit | `.svelte` components | file-based, `src/routes/` `+page` | templates |
+
+TypeScript and JavaScript throughout; Vite, Webpack, Parcel and Rsbuild are
+detected as build tools.
+
+A single-file component is two languages in one file. WebQA masks one region
+while it parses the other, byte for byte, so the script is read by the
+TypeScript grammar and the markup by a template scanner — and a line number
+from either still points at the right line of the `.vue` file. See
+[docs/frameworks.md](docs/frameworks.md).
 
 **Backend (endpoints, methods, auth and status codes detected):**
 
@@ -663,6 +679,7 @@ test suite asserts WebQA can find. **Do not fix them.**
 Documentation:
 
 - [Architecture](docs/architecture.md) — module layout and the scan pipeline
+- [Frameworks](docs/frameworks.md) — what is read for React, Vue, Svelte and each backend
 - [Configuration](docs/configuration.md) — every option
 - [Test generation](docs/test-generation.md) — what gets generated and why
 - [Browser testing](docs/browser-testing.md) — execution, selectors, isolation, evidence
@@ -705,8 +722,10 @@ Known and deliberate, as of phase 4:
 
 ## Roadmap
 
-Phase 10 in the table at the top: more frontend frameworks, more backend
-parsers, more AI providers.
+Phase 10 in the table at the top. Vue, Nuxt, Svelte and SvelteKit are in, along
+with eight more AI providers. Still open: Angular, whose templates live in
+separate files with their own binding syntax, and backend parsers for Go, Rails
+and Spring.
 
 ## Contributing
 

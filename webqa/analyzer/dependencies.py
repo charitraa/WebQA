@@ -16,8 +16,10 @@ from the already-parsed trees, so no file is read twice.
 
 from __future__ import annotations
 
+import json
 import re
 from collections import defaultdict
+from functools import cache
 from pathlib import Path
 
 from tree_sitter import Node
@@ -604,16 +606,28 @@ def _read_imports(parsed: ParsedFile, root: Path) -> dict[str, tuple[str, str]]:
 
 
 def _resolve_module(module: str, importer_rel: str, root: Path) -> str | None:
-    """Resolve a relative import specifier to a project-relative file path.
+    """Resolve an import specifier to a project-relative file path.
 
-    Bare package specifiers (``react``) and unresolved aliases return ``None``
-    -- the graph only follows edges it can prove.
+    Relative specifiers are resolved against the importing file. Aliased ones
+    are resolved through the project's own configuration -- ``tsconfig.json``
+    or ``jsconfig.json`` ``compilerOptions.paths``, plus SvelteKit's built-in
+    ``$lib`` -- because ``import { login } from '$lib/api'`` is the ordinary
+    way to write that import, and a graph that stops at it loses the chain
+    from the button to the endpoint.
+
+    Bare package specifiers (``react``) and aliases the project does not
+    declare still return ``None``: the graph only follows edges it can prove.
     """
     if not module.startswith("."):
-        return None
-    importer_dir = (root / importer_rel).parent
-    base = (importer_dir / module).resolve()
+        aliased = _resolve_alias(module, root)
+        return None if aliased is None else _first_existing(aliased, root)
 
+    importer_dir = (root / importer_rel).parent
+    return _first_existing((importer_dir / module).resolve(), root)
+
+
+def _first_existing(base: Path, root: Path) -> str | None:
+    """The first real file *base* could name, trying extensions and index files."""
     candidates: list[Path] = [base]
     candidates += [base.with_suffix(extension) for extension in JS_EXTENSIONS]
     candidates += [base / name for name in INDEX_NAMES]
@@ -629,6 +643,69 @@ def _resolve_module(module: str, importer_rel: str, root: Path) -> str | None:
             except ValueError:
                 return candidate.as_posix()
     return None
+
+
+def _resolve_alias(module: str, root: Path) -> Path | None:
+    """Map an aliased specifier onto a filesystem path, or ``None``."""
+    for prefix, target in _alias_map(root).items():
+        if module == prefix:
+            return target
+        if prefix.endswith("/") and module.startswith(prefix):
+            return target / module[len(prefix) :]
+    return None
+
+
+@cache
+def _alias_map(root: Path) -> dict[str, Path]:
+    """Path aliases this project declares, plus the ones its framework builds in.
+
+    Read from configuration rather than assumed: ``@/`` means ``src/`` in most
+    Vite starters and something else in others, so inventing a mapping would
+    attach a call to a file that never imported it.
+    """
+    aliases: dict[str, Path] = {}
+
+    # SvelteKit defines $lib itself, so it is a fact about the framework
+    # rather than a choice recorded in the project's configuration.
+    if (root / "src" / "lib").is_dir():
+        aliases["$lib/"] = root / "src" / "lib"
+        aliases["$lib"] = root / "src" / "lib"
+
+    for name in ("tsconfig.json", "jsconfig.json"):
+        config = _read_jsonc(root / name)
+        if not config:
+            continue
+        options = config.get("compilerOptions") or {}
+        base_url = root / str(options.get("baseUrl") or ".")
+        paths = options.get("paths") or {}
+        if not isinstance(paths, dict):
+            continue
+        for pattern, targets in paths.items():
+            if not isinstance(targets, list) or not targets:
+                continue
+            target = str(targets[0])
+            key = pattern[:-1] if pattern.endswith("*") else pattern
+            value = target[:-1] if target.endswith("*") else target
+            aliases.setdefault(key, (base_url / value).resolve())
+    return aliases
+
+
+def _read_jsonc(path: Path) -> dict | None:
+    """Read a tsconfig, tolerating the comments and trailing commas it allows."""
+    if not path.is_file():
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+    text = re.sub(r"(?m)^\s*//.*$", "", text)
+    text = re.sub(r",(\s*[}\]])", r"\1", text)
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def _match_endpoint(

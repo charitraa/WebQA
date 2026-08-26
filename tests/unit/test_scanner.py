@@ -258,3 +258,55 @@ def test_demo_workflows_cover_every_category(demo_analysis) -> None:
 def test_demo_scan_is_clean(demo_analysis) -> None:
     assert demo_analysis.stats.parse_errors == 0
     assert demo_analysis.warnings == []
+
+
+# -- framework detection --------------------------------------------------
+
+
+def test_sveltekit_is_detected_from_its_directory_convention(write_project) -> None:
+    """`src/routes` beside a svelte.config is what makes filenames into URLs."""
+    from webqa.analyzer.framework import detect_frameworks
+
+    root = write_project(
+        {
+            "svelte.config.js": "export default { kit: {} }",
+            "src/routes/+page.svelte": "<h1>Home</h1>",
+        }
+    )
+    names = {f.name for f in detect_frameworks(root)[0]}
+    assert "SvelteKit" in names
+    assert "Svelte" in names
+
+
+def test_sveltekit_is_detected_from_the_manifest(write_project) -> None:
+    from webqa.analyzer.framework import detect_frameworks
+
+    root = write_project(
+        {"package.json": '{"devDependencies": {"@sveltejs/kit": "^2.5.0", "svelte": "^4.2.0"}}'}
+    )
+    names = {f.name for f in detect_frameworks(root)[0]}
+    assert "SvelteKit" in names
+
+
+def test_a_plain_svelte_project_is_not_called_sveltekit(write_project) -> None:
+    from webqa.analyzer.framework import detect_frameworks
+
+    root = write_project({"package.json": '{"dependencies": {"svelte": "^4.2.0"}}'})
+    names = {f.name for f in detect_frameworks(root)[0]}
+    assert "Svelte" in names
+    assert "SvelteKit" not in names
+
+
+def test_vue_stack_is_detected(write_project) -> None:
+    from webqa.analyzer.framework import detect_frameworks
+
+    root = write_project(
+        {
+            "package.json": (
+                '{"dependencies": {"vue": "^3.4.0", "vue-router": "^4.3.0", '
+                '"pinia": "^2.1.0"}}'
+            )
+        }
+    )
+    names = {f.name for f in detect_frameworks(root)[0]}
+    assert {"Vue", "Vue Router", "Pinia"} <= names
