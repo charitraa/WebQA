@@ -344,6 +344,212 @@ class BackendAnalyzer:
         return endpoints
 
 
+    # -- Go: net/http, gorilla/mux, chi, gin, echo, fiber -----------------
+
+    def _scan_go(self, source: SourceFile) -> list[ApiEndpoint]:
+        """Go route registrations. Text-matched: no Go parser is bundled.
+
+        Every Go router registers a route as a method call taking a path
+        literal, which is what makes this tractable without a parser. What it
+        cannot do is follow a router group -- ``v1 := r.Group("/api/v1")``
+        puts the prefix in a variable, and the paths below it are recorded
+        relative to that group rather than to the site root.
+        """
+        text = source.text()
+        if "func " not in text:
+            return []
+        endpoints: list[ApiEndpoint] = []
+
+        for match in _GO_METHOD_CALL.finditer(text):
+            receiver, method, path = match.group(1), match.group(2).upper(), match.group(3)
+            if receiver in _GO_NON_ROUTERS:
+                continue
+            endpoints.append(
+                self._go_endpoint(source, text, match, method, path, _go_framework(receiver))
+            )
+
+        for match in _GO_HANDLE_FUNC.finditer(text):
+            spec = match.group(2)
+            # Go 1.22's ServeMux accepts "GET /path" in one string.
+            verb, _, remainder = spec.partition(" ")
+            if verb.upper() in HTTP_METHOD_NAMES and remainder:
+                method, path = verb.upper(), remainder.strip()
+            else:
+                method, path = "ANY", spec
+            framework = "Go net/http"
+            declared = _GO_METHODS_CALL.search(_go_statement(text, match.end()))
+            if declared:
+                # gorilla/mux: r.HandleFunc("/x", h).Methods("GET", "POST")
+                framework = "gorilla/mux"
+                for verb in re.findall(r"['\"]([A-Za-z]+)['\"]", declared.group(1)):
+                    if verb.upper() in HTTP_METHOD_NAMES:
+                        endpoints.append(
+                            self._go_endpoint(
+                                source, text, match, verb.upper(), path, framework
+                            )
+                        )
+                continue
+            endpoints.append(self._go_endpoint(source, text, match, method, path, framework))
+
+        return endpoints
+
+    def _go_endpoint(
+        self,
+        source: SourceFile,
+        text: str,
+        match: re.Match[str],
+        method: str,
+        path: str,
+        framework: str,
+    ) -> ApiEndpoint:
+        line = text.count("\n", 0, match.start()) + 1
+        # Only this registration's own statement is read. A window of the
+        # following text would attribute one route's auth middleware to the
+        # routes registered after it, reporting open endpoints as protected.
+        statement = _go_statement(text, match.end())
+        handler = _go_handler(statement)
+        auth_marker = _auth_marker(statement, GO_AUTH_MARKERS)
+        return ApiEndpoint(
+            method=method,
+            path=_normalise_path(_brace_params("/" + path.lstrip("/"))),
+            framework=framework,
+            source=SourceRef(file=source.rel_path, line=line, symbol=handler),
+            handler=handler,
+            auth_required=True if auth_marker else None,
+            auth_evidence=f"route wraps {auth_marker}" if auth_marker else None,
+            confidence=Confidence.LIKELY,
+        )
+
+    # -- Ruby: Rails config/routes.rb -------------------------------------
+
+    def _scan_ruby(self, source: SourceFile) -> list[ApiEndpoint]:
+        """Rails routes, read from ``config/routes.rb``.
+
+        Only the routes file is read. A ``get`` elsewhere in a Rails app is a
+        controller action or an HTTP client call, not a route declaration.
+        """
+        if source.path.name != "routes.rb":
+            return []
+        text = source.text()
+        if "draw" not in text:
+            return []
+
+        endpoints: list[ApiEndpoint] = []
+        prefixes: list[str] = []
+        depth_stack: list[int] = []
+        depth = 0
+
+        for number, raw_line in enumerate(text.splitlines(), start=1):
+            # `to: 'sessions#create'` puts a `#` inside a string, so a naive
+            # split on `#` would eat the controller and action.
+            stripped = _strip_ruby_comment(raw_line).strip()
+            if not stripped:
+                continue
+
+            scope = _RAILS_SCOPE.match(stripped)
+            if scope:
+                prefixes.append(scope.group(2))
+                depth_stack.append(depth)
+                depth += 1
+                continue
+
+            base = "/" + "/".join(prefixes) if prefixes else ""
+
+            for match in _RAILS_VERB.finditer(stripped):
+                verb, path = match.group(1).upper(), match.group(2)
+                controller = _RAILS_TO.search(stripped)
+                endpoints.append(
+                    ApiEndpoint(
+                        method=verb,
+                        path=_normalise_path(_colon_params(f"{base}/{path.lstrip('/')}")),
+                        framework="Rails",
+                        source=SourceRef(file=source.rel_path, line=number),
+                        handler=controller.group(1) if controller else None,
+                        confidence=Confidence.LIKELY,
+                    )
+                )
+
+            resources = _RAILS_RESOURCES.match(stripped)
+            if resources:
+                singular = resources.group(1) == "resource"
+                for name in re.findall(r":([A-Za-z_][\w]*)", resources.group(2)):
+                    endpoints.extend(
+                        _rails_rest_routes(name, base, source.rel_path, number, singular)
+                    )
+
+            if stripped.endswith(" do") or stripped.endswith("do"):
+                depth += 1
+            if stripped in {"end", "end)"} or stripped.startswith("end"):
+                depth = max(0, depth - 1)
+                if depth_stack and depth == depth_stack[-1]:
+                    depth_stack.pop()
+                    prefixes.pop()
+
+        return endpoints
+
+    # -- Java / Kotlin: Spring --------------------------------------------
+
+    def _scan_spring(self, source: SourceFile) -> list[ApiEndpoint]:
+        """Spring MVC controllers, from their mapping annotations."""
+        text = source.text()
+        if "Mapping" not in text:
+            return []
+
+        base = ""
+        class_match = _SPRING_CLASS_MAPPING.search(text)
+        if class_match and ("@RestController" in text or "@Controller" in text):
+            base = class_match.group(1)
+
+        class_auth = _auth_marker(
+            _annotation_block(text, class_match.start()) if class_match else "",
+            SPRING_AUTH_MARKERS,
+        )
+
+        endpoints: list[ApiEndpoint] = []
+        for match in _SPRING_MAPPING.finditer(text):
+            annotation, arguments = match.group(1), match.group(2) or ""
+            if (
+                annotation == "RequestMapping"
+                and class_match is not None
+                and match.start() == class_match.start()
+            ):
+                continue  # the class-level mapping is a prefix, not a route
+
+            paths = _spring_paths(arguments)
+            methods = _spring_methods(annotation, arguments)
+            if not paths:
+                paths = [""]
+
+            line = text.count("\n", 0, match.start()) + 1
+            following = text[match.end() : match.end() + 400]
+            # Only the annotation block attached to *this* method counts. A
+            # window of surrounding text would attribute the @PreAuthorize on
+            # one handler to its neighbours, marking open endpoints protected.
+            marker = (
+                _auth_marker(_annotation_block(text, match.start()), SPRING_AUTH_MARKERS)
+                or class_auth
+            )
+            handler = _spring_handler(following)
+
+            for path in paths:
+                for method in methods:
+                    endpoints.append(
+                        ApiEndpoint(
+                            method=method,
+                            path=_normalise_path(_brace_params(f"{base}/{path.lstrip('/')}")),
+                            framework="Spring",
+                            source=SourceRef(
+                                file=source.rel_path, line=line, symbol=handler
+                            ),
+                            handler=handler,
+                            auth_required=True if marker else None,
+                            auth_evidence=f"annotated {marker}" if marker else None,
+                            confidence=Confidence.LIKELY,
+                        )
+                    )
+        return endpoints
+
+
 BACKEND_SCANNERS = {
     ".py": BackendAnalyzer._scan_python,
     ".js": BackendAnalyzer._scan_javascript,
@@ -351,7 +557,233 @@ BACKEND_SCANNERS = {
     ".cjs": BackendAnalyzer._scan_javascript,
     ".ts": BackendAnalyzer._scan_javascript,
     ".php": BackendAnalyzer._scan_php,
+    ".go": BackendAnalyzer._scan_go,
+    ".rb": BackendAnalyzer._scan_ruby,
+    ".java": BackendAnalyzer._scan_spring,
+    ".kt": BackendAnalyzer._scan_spring,
 }
+
+
+# -- Go helpers -----------------------------------------------------------
+
+HTTP_METHOD_NAMES = {m.upper() for m in HTTP_METHODS} | {"ANY"}
+
+#: `r.GET("/users", handler)` -- gin, echo, chi, fiber all take this shape.
+_GO_METHOD_CALL = re.compile(
+    r"\b([A-Za-z_]\w*)\.(Get|GET|Post|POST|Put|PUT|Patch|PATCH|Delete|DELETE|"
+    r"Head|HEAD|Options|OPTIONS)\s*\(\s*[\"`]([^\"`]+)[\"`]"
+)
+#: `mux.HandleFunc("/users", handler)` and `http.Handle("/users", h)`.
+_GO_HANDLE_FUNC = re.compile(
+    r"\b([A-Za-z_]\w*)\.(?:HandleFunc|Handle)\s*\(\s*[\"`]([^\"`]+)[\"`]"
+)
+#: gorilla/mux: `.Methods("GET", "POST")` chained onto the registration.
+_GO_METHODS_CALL = re.compile(r"\.Methods\s*\(([^)]*)\)")
+_GO_HANDLER_RE = re.compile(r",\s*([A-Za-z_][\w.]*)\s*[,)]")
+#: `r.GET("/x", AuthMiddleware(listUsers))` -- the handler is the inner name.
+_GO_WRAPPED_HANDLER_RE = re.compile(r",\s*[A-Za-z_][\w.]*\(\s*([A-Za-z_][\w.]*)\s*[,)]")
+
+#: Receivers whose `.Get`/`.Post` is not a route registration.
+_GO_NON_ROUTERS = {"http", "client", "c", "ctx", "req", "resp", "db", "cache", "redis"}
+
+GO_AUTH_MARKERS = (
+    "AuthMiddleware", "RequireAuth", "Authenticate", "Authorized", "JWTMiddleware",
+    "RequireLogin", "Protected", "auth.Middleware", "middleware.Auth", "EnsureAuth",
+)
+
+SPRING_AUTH_MARKERS = (
+    "@PreAuthorize", "@Secured", "@RolesAllowed", "@PostAuthorize",
+    "@AuthenticationPrincipal",
+)
+
+
+def _go_framework(receiver: str) -> str:
+    """Best-effort attribution. Every Go router shares this call shape."""
+    lowered = receiver.lower()
+    if lowered.startswith("app"):
+        return "Fiber"
+    if lowered.startswith("e"):
+        return "Echo"
+    if lowered.startswith(("r", "router", "mux", "g", "v1", "v2", "api")):
+        return "Go router"
+    return "Go router"
+
+
+def _go_handler(statement: str) -> str | None:
+    """The handler a route registers, seen through any middleware wrapping it."""
+    match = _GO_HANDLER_RE.search(statement)
+    if match:
+        return match.group(1)
+    wrapped = _GO_WRAPPED_HANDLER_RE.search(statement)
+    return wrapped.group(1) if wrapped else None
+
+
+def _go_statement(text: str, start: int) -> str:
+    """The rest of the line a route registration sits on.
+
+    Go's routers register one route per statement, so the line is the natural
+    boundary -- and a boundary is what keeps a handler or a middleware from
+    being read off the neighbouring route.
+    """
+    end = text.find("\n", start)
+    return text[start:] if end == -1 else text[start:end]
+
+
+# -- Rails helpers --------------------------------------------------------
+
+#: `namespace :api do` and `scope "/v1" do` both add a path prefix.
+_RAILS_SCOPE = re.compile(
+    r"^(namespace|scope)\s+[:'\"]([A-Za-z_][\w/-]*)['\"]?.*\bdo\b"
+)
+_RAILS_VERB = re.compile(
+    r"^\s*(get|post|put|patch|delete)\s+['\"]([^'\"]+)['\"]", re.IGNORECASE
+)
+_RAILS_TO = re.compile(r"to:\s*['\"]([^'\"]+)['\"]")
+_RAILS_RESOURCES = re.compile(r"^(resources?|resource)\s+(.+)$")
+
+#: The seven routes `resources :posts` generates.
+_RAILS_REST = (
+    ("GET", ""),
+    ("POST", ""),
+    ("GET", "/new"),
+    ("GET", "/:id"),
+    ("GET", "/:id/edit"),
+    ("PUT", "/:id"),
+    ("PATCH", "/:id"),
+    ("DELETE", "/:id"),
+)
+#: `resource :profile` is singular: no index, and no :id in the path.
+_RAILS_REST_SINGULAR = (
+    ("GET", ""),
+    ("POST", ""),
+    ("GET", "/new"),
+    ("GET", "/edit"),
+    ("PUT", ""),
+    ("PATCH", ""),
+    ("DELETE", ""),
+)
+
+
+def _rails_rest_routes(
+    name: str, base: str, rel_path: str, line: int, singular: bool
+) -> list[ApiEndpoint]:
+    """The RESTful surface `resources :posts` declares.
+
+    Recorded at ``LIKELY``: the routes are generated by Rails rather than
+    written down, and `only:` / `except:` can narrow the set.
+    """
+    shape = _RAILS_REST_SINGULAR if singular else _RAILS_REST
+    return [
+        ApiEndpoint(
+            method=method,
+            path=_normalise_path(f"{base}/{name}{suffix}"),
+            framework="Rails",
+            source=SourceRef(file=rel_path, line=line, symbol=name),
+            handler=f"{name}_controller",
+            confidence=Confidence.LIKELY,
+        )
+        for method, suffix in shape
+    ]
+
+
+# -- Spring helpers -------------------------------------------------------
+
+_SPRING_MAPPING = re.compile(
+    r"@(GetMapping|PostMapping|PutMapping|PatchMapping|DeleteMapping|RequestMapping)"
+    r"(?:\s*\(([^)]*)\))?"
+)
+_SPRING_CLASS_MAPPING = re.compile(
+    r"@RequestMapping\s*\(\s*(?:value\s*=\s*)?[\"']([^\"']+)[\"']"
+)
+_SPRING_PATH_RE = re.compile(r"[\"']([^\"']+)[\"']")
+_SPRING_METHOD_RE = re.compile(r"RequestMethod\.([A-Z]+)")
+_SPRING_HANDLER_RE = re.compile(r"\b(?:public|protected|private)\s+[\w<>,\[\]\s?]+\s+(\w+)\s*\(")
+
+_SPRING_ANNOTATION_METHODS = {
+    "GetMapping": ["GET"],
+    "PostMapping": ["POST"],
+    "PutMapping": ["PUT"],
+    "PatchMapping": ["PATCH"],
+    "DeleteMapping": ["DELETE"],
+}
+
+
+def _spring_paths(arguments: str) -> list[str]:
+    """Path literals in a mapping annotation, ignoring its other attributes."""
+    if not arguments:
+        return []
+    # `method = RequestMethod.GET` contains no quotes, so every literal here is
+    # either a path or a value/params attribute; the latter are rare enough
+    # that taking all of them is closer to right than taking none.
+    cleaned = re.sub(r"\b(?:consumes|produces|headers|params)\s*=\s*\{[^}]*\}", "", arguments)
+    cleaned = re.sub(r"\b(?:consumes|produces|headers|params)\s*=\s*[\"'][^\"']*[\"']", "", cleaned)
+    return _SPRING_PATH_RE.findall(cleaned)
+
+
+def _spring_methods(annotation: str, arguments: str) -> list[str]:
+    if annotation in _SPRING_ANNOTATION_METHODS:
+        return _SPRING_ANNOTATION_METHODS[annotation]
+    declared = _SPRING_METHOD_RE.findall(arguments or "")
+    return declared or ["ANY"]
+
+
+def _spring_handler(following: str) -> str | None:
+    match = _SPRING_HANDLER_RE.search(following)
+    return match.group(1) if match else None
+
+
+# -- shared ---------------------------------------------------------------
+
+
+def _strip_ruby_comment(line: str) -> str:
+    """Remove a trailing ``#`` comment without touching one inside a string."""
+    quote: str | None = None
+    for index, char in enumerate(line):
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "\"'":
+            quote = char
+        elif char == "#":
+            return line[:index]
+    return line
+
+
+def _annotation_block(text: str, position: int) -> str:
+    """The contiguous run of annotations immediately above *position*.
+
+    Scanning upward stops at the first line that is not an annotation, so a
+    ``@PreAuthorize`` on one handler is never read as protecting the handler
+    declared above or below it.
+    """
+    lines = text[:position].splitlines()
+    collected: list[str] = []
+    for line in reversed(lines):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if not stripped.startswith("@"):
+            break
+        collected.append(stripped)
+    return "\n".join(collected)
+
+
+def _auth_marker(text: str, markers: tuple[str, ...]) -> str | None:
+    lowered = text.lower()
+    for marker in markers:
+        if marker.lower() in lowered:
+            return marker
+    return None
+
+
+def _brace_params(path: str) -> str:
+    """``/users/{id}`` -> ``/users/:id``, so every framework reports one shape."""
+    return re.sub(r"\{([A-Za-z_][\w]*)(?::[^}]*)?\}", r":\1", path)
+
+
+def _colon_params(path: str) -> str:
+    """Rails already writes ``:id``; ``*splat`` becomes ``*``."""
+    return re.sub(r"\*[A-Za-z_]\w*", "*", path)
 
 
 # -- Python AST helpers ---------------------------------------------------

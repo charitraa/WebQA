@@ -21,7 +21,7 @@ from webqa.util.paths import relative_to_root
 log = get_logger("analyzer")
 
 #: Non-JS files that still carry analysable signal.
-BACKEND_SUFFIXES = {".py", ".php", ".rb", ".go"}
+BACKEND_SUFFIXES = {".py", ".php", ".rb", ".go", ".java", ".kt"}
 MANIFEST_NAMES = {
     "package.json",
     "pyproject.toml",

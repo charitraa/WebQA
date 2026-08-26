@@ -36,7 +36,7 @@ WebQA is being built in phases. This is what works today.
 | 7 | Test history — runs, results, bug sightings, change detection | **Done** |
 | 8 | Regression testing — baselines, verdicts, regression gate | **Done** |
 | 9 | AI fixing — anchored edits, confirmation, backups, verification | **Done** |
-| 10 | More frameworks and AI providers | **In progress** — Vue, Nuxt, Svelte, SvelteKit and 8 more providers landed |
+| 10 | More frameworks and AI providers | **Done** |
 
 Commands from unbuilt phases are not registered and not faked.
 
@@ -585,16 +585,25 @@ from either still points at the right line of the `.vue` file. See
 
 **Backend (endpoints, methods, auth and status codes detected):**
 
-| Framework | Parser | Confidence |
-|-----------|--------|-----------|
-| FastAPI | Python `ast` | Confirmed |
-| Flask | Python `ast` | Confirmed |
-| Django / DRF | Python `ast` | Confirmed (router-generated CRUD: Likely) |
-| Express | tree-sitter | Confirmed |
-| Laravel | text matching | Possible — no PHP parser is bundled |
+| Framework | Language | Parser | Confidence |
+|-----------|----------|--------|-----------|
+| FastAPI | Python | `ast` | Confirmed |
+| Flask | Python | `ast` | Confirmed |
+| Django / DRF | Python | `ast` | Confirmed (router-generated CRUD: Likely) |
+| Express | JS / TS | tree-sitter | Confirmed |
+| Go net/http, gorilla/mux, chi, gin, echo, Fiber | Go | text matching | Likely |
+| Rails | Ruby | text matching | Likely (`resources`: generated, so Likely) |
+| Spring MVC | Java / Kotlin | text matching | Likely |
+| Laravel | PHP | text matching | Possible |
+
+Only Python and JavaScript have a bundled parser. The rest are matched against
+the shape their routers actually use, and their confidence says so: a `Likely`
+endpoint is a real registration WebQA read, not a proven one, and it is
+labelled that way everywhere it appears.
 
 Adding a backend framework means adding one `_scan_*` method and one entry in
-`BACKEND_SCANNERS`. Nothing else changes.
+`BACKEND_SCANNERS`. Nothing else changes. What each scanner deliberately does
+*not* claim is listed in [docs/frameworks.md](docs/frameworks.md).
 
 ---
 
@@ -722,10 +731,12 @@ Known and deliberate, as of phase 4:
 
 ## Roadmap
 
-Phase 10 in the table at the top. Vue, Nuxt, Svelte and SvelteKit are in, along
-with eight more AI providers. Still open: Angular, whose templates live in
-separate files with their own binding syntax, and backend parsers for Go, Rails
-and Spring.
+Phase 10 in the table at the top is done: Vue, Nuxt, Svelte and SvelteKit on the
+frontend, Go, Rails and Spring on the backend, and eight more AI providers.
+
+Still open: Angular, whose templates live in separate files with their own
+binding syntax; real parsers for Go, Ruby and Java, which would raise those
+backends from `Likely` to `Confirmed`; and Go router groups.
 
 ## Contributing
 

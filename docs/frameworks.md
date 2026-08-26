@@ -146,15 +146,43 @@ attach a call to a file that never imported it.
 
 ## Backend
 
-| Framework | Parser | Confidence |
-|-----------|--------|-----------|
-| FastAPI | Python `ast` | Confirmed |
-| Flask | Python `ast` | Confirmed |
-| Django / DRF | Python `ast` | Confirmed (router-generated CRUD: Likely) |
-| Express | tree-sitter | Confirmed |
-| Laravel | text matching | Possible — no PHP parser is bundled |
+| Framework | Language | Parser | Confidence |
+|-----------|----------|--------|-----------|
+| FastAPI | Python | `ast` | Confirmed |
+| Flask | Python | `ast` | Confirmed |
+| Django / DRF | Python | `ast` | Confirmed (router-generated CRUD: Likely) |
+| Express | JS / TS | tree-sitter | Confirmed |
+| Go net/http, gorilla/mux, chi, gin, echo, Fiber | Go | text matching | Likely |
+| Rails | Ruby | text matching | Likely (`resources`: generated, so Likely) |
+| Spring MVC | Java / Kotlin | text matching | Likely |
+| Laravel | PHP | text matching | Possible |
+
+Only Python and JavaScript have a bundled parser. The rest are matched against
+the shape their routers actually use, and their confidence says so: a `Likely`
+endpoint is a real registration WebQA read, not a proven one, and it is
+labelled that way everywhere it appears.
 
 Adding one means adding a `_scan_*` method and an entry in `BACKEND_SCANNERS`.
+Nothing else changes.
+
+### What the text-matched scanners do not do
+
+**Go router groups.** `v1 := r.Group("/api/v1")` puts the prefix in a variable,
+so routes registered on `v1` are recorded relative to the group rather than to
+the site root. Check the paths for a project that groups heavily.
+
+**Rails `only:` and `except:`.** `resources :posts, only: [:index, :show]`
+still records the full RESTful surface. The extra routes are reported as
+`Likely`, and a test against one that does not exist fails loudly rather than
+quietly passing.
+
+**A multi-line registration.** Each scanner reads one statement — the line a
+route is registered on — because a wider window attributes one route's
+middleware or handler to its neighbours. A registration split across lines
+loses its handler, not its path.
+
+Each of these is a place the scanner reports less than the truth rather than
+more, which is the direction that keeps a plan honest.
 
 ## What is detected but not yet analysed
 
@@ -162,7 +190,7 @@ These are recognised by `webqa scan` and reported in the framework list, but
 their components and routes are not read:
 
 - **Angular** — templates are separate `.html` files with their own binding
-  syntax.
+  syntax, and its router is a `Routes` array of decorated classes.
 - **SolidJS / Preact** — JSX-shaped, so the React analyzers cover much of them
   already, but their routers are not read.
 - **Remix / Gatsby** — file-based routing is applied; their loaders and data

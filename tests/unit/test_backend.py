@@ -164,3 +164,271 @@ def test_path_normalisation_across_frameworks() -> None:
     assert _normalise_path("/items/{item_id}") == "/items/:item_id"
     assert _normalise_path("^posts/(?P<pk>[0-9]+)/$") == "/posts/:pk"
     assert _normalise_path("//a//b/") == "/a/b"
+
+
+# -- Go -------------------------------------------------------------------
+
+GO_MAIN = """package main
+
+import "net/http"
+
+func main() {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", healthHandler)
+	mux.HandleFunc("/legacy", legacyHandler)
+
+	r := gin.Default()
+	r.GET("/api/posts", listPosts)
+	r.POST("/api/posts", createPost)
+	r.DELETE("/api/posts/:id", deletePost)
+	r.GET("/api/admin/users", AuthMiddleware(listUsers))
+
+	g := mux.NewRouter()
+	g.HandleFunc("/api/users/{id}", getUser).Methods("GET", "PUT")
+
+	resp, _ := client.Get("https://example.com/not-a-route")
+	_ = resp
+}
+"""
+
+
+def test_go_router_registrations(project_context, write_project) -> None:
+    found, _ = endpoints(project_context, write_project, {"main.go": GO_MAIN})
+
+    assert ("GET", "/api/posts") in found
+    assert ("POST", "/api/posts") in found
+    assert ("DELETE", "/api/posts/:id") in found
+    assert found[("GET", "/api/posts")].handler == "listPosts"
+    assert found[("GET", "/api/posts")].confidence is Confidence.LIKELY
+
+
+def test_go_122_method_prefixed_pattern(project_context, write_project) -> None:
+    """Go 1.22's ServeMux accepts "GET /health" as one string."""
+    found, _ = endpoints(project_context, write_project, {"main.go": GO_MAIN})
+    assert ("GET", "/health") in found
+    # Without a verb in the pattern, the method is genuinely unknown.
+    assert ("ANY", "/legacy") in found
+
+
+def test_gorilla_methods_chain(project_context, write_project) -> None:
+    found, _ = endpoints(project_context, write_project, {"main.go": GO_MAIN})
+    assert ("GET", "/api/users/:id") in found
+    assert ("PUT", "/api/users/:id") in found
+    assert found[("GET", "/api/users/:id")].framework == "gorilla/mux"
+
+
+def test_go_brace_params_become_colon_params(project_context, write_project) -> None:
+    """Every framework reports one path shape, so calls can be matched to them."""
+    found, _ = endpoints(project_context, write_project, {"main.go": GO_MAIN})
+    assert not any("{" in path for _, path in found)
+
+
+def test_go_auth_middleware_does_not_leak_to_the_next_route(
+    project_context, write_project
+) -> None:
+    """A window of following text would mark open endpoints protected."""
+    found, _ = endpoints(project_context, write_project, {"main.go": GO_MAIN})
+    assert found[("GET", "/api/admin/users")].auth_required
+    assert found[("GET", "/api/admin/users")].handler == "listUsers"
+    for key in (("GET", "/api/posts"), ("POST", "/api/posts"), ("DELETE", "/api/posts/:id")):
+        assert not found[key].auth_required, key
+
+
+def test_a_go_http_client_call_is_not_a_route(project_context, write_project) -> None:
+    found, _ = endpoints(project_context, write_project, {"main.go": GO_MAIN})
+    assert not any("example.com" in path for _, path in found)
+
+
+# -- Rails ----------------------------------------------------------------
+
+RAILS_ROUTES = """Rails.application.routes.draw do
+  get '/health', to: 'health#show'
+  post '/login', to: 'sessions#create'
+
+  namespace :api do
+    resources :posts
+    resource :profile
+    get '/stats', to: 'stats#index'
+  end
+
+  delete '/logout', to: 'sessions#destroy'
+end
+"""
+
+
+def test_rails_verbs_and_namespaces(project_context, write_project) -> None:
+    found, _ = endpoints(
+        project_context, write_project, {"config/routes.rb": RAILS_ROUTES}
+    )
+    assert ("GET", "/health") in found
+    assert ("POST", "/login") in found
+    assert ("DELETE", "/logout") in found
+    # A namespace prefixes everything declared inside it, and only that.
+    assert ("GET", "/api/stats") in found
+    assert ("GET", "/stats") not in found
+
+
+def test_rails_namespace_closes_at_its_end(project_context, write_project) -> None:
+    found, _ = endpoints(
+        project_context, write_project, {"config/routes.rb": RAILS_ROUTES}
+    )
+    assert ("DELETE", "/logout") in found
+    assert ("DELETE", "/api/logout") not in found
+
+
+def test_rails_controller_action_survives_comment_stripping(
+    project_context, write_project
+) -> None:
+    """`to: 'sessions#create'` puts a `#` inside a string, not a comment."""
+    found, _ = endpoints(
+        project_context, write_project, {"config/routes.rb": RAILS_ROUTES}
+    )
+    assert found[("POST", "/login")].handler == "sessions#create"
+    assert found[("GET", "/health")].handler == "health#show"
+
+
+def test_rails_real_comments_are_still_stripped(project_context, write_project) -> None:
+    found, _ = endpoints(
+        project_context,
+        write_project,
+        {
+            "config/routes.rb": (
+                "Rails.application.routes.draw do\n"
+                "  # get '/commented', to: 'x#y'\n"
+                "  get '/live', to: 'live#show'  # a trailing note\n"
+                "end\n"
+            )
+        },
+    )
+    assert ("GET", "/live") in found
+    assert ("GET", "/commented") not in found
+
+
+def test_rails_resources_generates_the_rest_surface(
+    project_context, write_project
+) -> None:
+    found, _ = endpoints(
+        project_context, write_project, {"config/routes.rb": RAILS_ROUTES}
+    )
+    for key in (
+        ("GET", "/api/posts"),
+        ("POST", "/api/posts"),
+        ("GET", "/api/posts/:id"),
+        ("PATCH", "/api/posts/:id"),
+        ("DELETE", "/api/posts/:id"),
+    ):
+        assert key in found, key
+    # Generated, not written down, so it is not Confirmed.
+    assert found[("GET", "/api/posts/:id")].confidence is Confidence.LIKELY
+
+
+def test_rails_singular_resource_has_no_id(project_context, write_project) -> None:
+    found, _ = endpoints(
+        project_context, write_project, {"config/routes.rb": RAILS_ROUTES}
+    )
+    assert ("GET", "/api/profile") in found
+    assert ("GET", "/api/profile/:id") not in found
+
+
+def test_a_ruby_file_that_is_not_routes_rb_is_ignored(
+    project_context, write_project
+) -> None:
+    """`get` in a controller is an action or an HTTP call, not a route."""
+    found, _ = endpoints(
+        project_context,
+        write_project,
+        {"app/controllers/posts_controller.rb": "get '/not-a-route', to: 'x#y'\n"},
+    )
+    assert found == {}
+
+
+# -- Spring ---------------------------------------------------------------
+
+SPRING_CONTROLLER = """package com.example;
+
+@RestController
+@RequestMapping("/api/users")
+public class UserController {
+
+    @GetMapping
+    public List<User> list() { return service.all(); }
+
+    @GetMapping("/{id}")
+    public User get(@PathVariable Long id) { return service.find(id); }
+
+    @PostMapping(value = "/", consumes = "application/json")
+    public User create(@RequestBody User user) { return service.save(user); }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @DeleteMapping("/{id}")
+    public void delete(@PathVariable Long id) { service.delete(id); }
+
+    @RequestMapping(value = "/search", method = RequestMethod.GET)
+    public List<User> search(String q) { return service.search(q); }
+}
+"""
+
+
+def test_spring_class_mapping_prefixes_each_method(
+    project_context, write_project
+) -> None:
+    found, _ = endpoints(
+        project_context, write_project, {"UserController.java": SPRING_CONTROLLER}
+    )
+    assert ("GET", "/api/users") in found
+    assert ("GET", "/api/users/:id") in found
+    assert ("POST", "/api/users") in found
+    assert ("DELETE", "/api/users/:id") in found
+    assert found[("GET", "/api/users")].handler == "list"
+
+
+def test_spring_request_mapping_reads_its_method_attribute(
+    project_context, write_project
+) -> None:
+    found, _ = endpoints(
+        project_context, write_project, {"UserController.java": SPRING_CONTROLLER}
+    )
+    assert ("GET", "/api/users/search") in found
+
+
+def test_spring_preauthorize_applies_only_to_its_own_handler(
+    project_context, write_project
+) -> None:
+    """The annotation block above a method is its own; neighbours are not covered."""
+    found, _ = endpoints(
+        project_context, write_project, {"UserController.java": SPRING_CONTROLLER}
+    )
+    assert found[("DELETE", "/api/users/:id")].auth_required
+    assert "@PreAuthorize" in found[("DELETE", "/api/users/:id")].auth_evidence
+    for key in (("POST", "/api/users"), ("GET", "/api/users/search"), ("GET", "/api/users")):
+        assert not found[key].auth_required, key
+
+
+def test_spring_class_level_security_covers_every_method(
+    project_context, write_project
+) -> None:
+    found, _ = endpoints(
+        project_context,
+        write_project,
+        {
+            "AdminController.java": (
+                "@RestController\n"
+                '@PreAuthorize("hasRole(\'ADMIN\')")\n'
+                '@RequestMapping("/api/admin")\n'
+                "public class AdminController {\n"
+                '    @GetMapping("/stats")\n'
+                "    public Stats stats() { return s; }\n"
+                "}\n"
+            )
+        },
+    )
+    assert found[("GET", "/api/admin/stats")].auth_required
+
+
+def test_spring_media_types_are_not_mistaken_for_paths(
+    project_context, write_project
+) -> None:
+    found, _ = endpoints(
+        project_context, write_project, {"UserController.java": SPRING_CONTROLLER}
+    )
+    assert not any("application/json" in path for _, path in found)
