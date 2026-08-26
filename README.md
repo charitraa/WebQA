@@ -34,8 +34,8 @@ WebQA is being built in phases. This is what works today.
 | 5 | Failure analysis — signals, source mapping, root cause with confidence | **Done** |
 | 6 | Bug reports — deduplicated, stable ids, Markdown/HTML/JSON reports | **Done** |
 | 7 | Test history — runs, results, bug sightings, change detection | **Done** |
-| 8 | Regression testing | Not started |
-| 9 | AI fixing | Not started |
+| 8 | Regression testing — baselines, verdicts, regression gate | **Done** |
+| 9 | AI fixing — anchored edits, confirmation, backups, verification | **Done** |
 | 10 | More frameworks and AI providers | Not started |
 
 Commands from unbuilt phases are not registered and not faked.
@@ -138,7 +138,9 @@ webqa scan --routes --forms --apis
 | `webqa test` | Run the plan in a real Chromium browser and report verdicts. |
 | `webqa bugs` | List the defects the last run found, deduplicated and ranked. |
 | `webqa report` | Write the run up as Markdown, HTML and JSON. |
+| `webqa regression` | Re-run what history knows and report what changed. |
 | `webqa history` | Show recorded runs, or one test's or bug's history. |
+| `webqa fix BUG-004` | Propose a fix, apply it on confirmation, then verify it. |
 | `webqa status` | Show configuration, credentials availability and analysis freshness. |
 
 Global flags: `--verbose` for debug logging, `--version`, `-h/--help`.
@@ -408,6 +410,85 @@ The HTML report is one self-contained file — no CDN, no external stylesheet �
 with screenshots linked relative to it, so it opens offline and can be
 attached to a ticket. See [docs/bug-reports.md](docs/bug-reports.md).
 
+### `webqa regression`
+
+Re-runs tests WebQA has run before and compares them with what history knows.
+Same execution, same evidence, same bug reports — only the question at the end
+differs.
+
+| Flag | Meaning |
+|------|---------|
+| `--passing` | Only tests that were passing: the strict suite. |
+| `--failing` | Only tests that were failing: did the fixes land? |
+| `--all` | Every enabled test, compared against history where it exists. |
+| `--bug` / `-b` | Only the tests that found one bug, to verify a fix. |
+| `--baseline` | Compare against one recorded run instead of last-known outcomes. |
+| `--strict` | Fail on any failure, not only on regressions. |
+
+```
+Test      Name                              Before  Now
+TEST-003  Unauthenticated access to /posts  passed  failed  regressed
+
+Regression detected.
+
+Previously passing, now failing
+  TEST-003 Unauthenticated access to /posts
+        passed in 20260825-140812, now failed
+        the guard on /posts did not stop an anonymous visitor
+```
+
+Exit code is `1` when something regressed. A pre-existing failure is reported
+but does not fail the command — a gate that cannot go green while a known bug
+is open is a gate nobody keeps. A test with no history cannot regress, and a
+skipped test is never read as a fix. See
+[docs/regression.md](docs/regression.md).
+
+### `webqa fix`
+
+Off by default: it is the only command that writes to your source.
+
+```yaml
+security:
+  allow_ai_fixes: true
+```
+
+| Flag | Meaning |
+|------|---------|
+| `--dry-run` | Show the proposed change and stop. Nothing is written. |
+| `--revert` | Undo the last fix applied for this bug. |
+| `--revert-on-failure` | Undo automatically if the bug still reproduces. |
+| `--no-verify` / `--no-regression` | Skip re-running the bug's tests, or the side-effect check. |
+| `--yes` / `-y` | Apply without prompting, after a reviewed `--dry-run`. |
+
+The model is never asked for a patch file — malformed diffs are how a tool
+destroys a working tree. It returns **anchored edits**: the exact text to
+replace and its replacement. WebQA checks the anchor appears in the file
+exactly once and refuses otherwise, whole proposal at a time:
+
+```
+No fix proposed: no usable edit was produced
+  edit 1 (server.mjs): the text to replace appears 6 times, so the edit is ambiguous
+  Nothing was applied: a proposal is applied whole or not at all.
+```
+
+Every touched file is backed up first, nothing is ever committed, and the
+verdict comes from re-running the tests:
+
+```
+✓ BUG-004 no longer reproduces: TEST-014 passed, TEST-018 failed
+
+⚠ 1 of its test(s) still fail, for a different reason than the bug being fixed:
+  TEST-018 /dashboard finishes loading and logs no errors
+
+Checking for side effects (32 previously-passing test(s))
+✓ No regressions in 32 re-run test(s).
+```
+
+The bug is judged by whether it **still reproduces**, not by whether every test
+that found it now passes — fixing a crash can reveal a slow request it was
+hiding, and reverting a working fix over that would be wrong. See
+[docs/ai-fixing.md](docs/ai-fixing.md).
+
 ### `webqa history`
 
 Every run is recorded in `.webqa/database.sqlite`, so WebQA can answer what
@@ -574,6 +655,8 @@ Documentation:
 - [Failure analysis](docs/failure-analysis.md) — signals, source mapping, confidence
 - [Bug reports](docs/bug-reports.md) — grouping, severity, stable ids, report formats
 - [Test history](docs/history.md) — what is remembered, and what it can answer
+- [Regression testing](docs/regression.md) — baselines, verdicts, exit codes
+- [AI fixing](docs/ai-fixing.md) — anchored edits, confirmation, verification
 - [AI providers](docs/ai-providers.md) — setup and proposal validation
 - [Security](docs/security.md) — defaults, credentials and redaction
 
@@ -592,6 +675,10 @@ Known and deliberate, as of phase 4:
 - Cross-file API client wrappers are resolved within a file, not across files.
 - AI-proposed tests are hypotheses (`POSSIBLE` confidence) until a browser
   runs them.
+- An AI fix is only as good as the model behind it. Small models frequently
+  produce anchors that do not match, or edits that apply cleanly and are still
+  wrong — which is why every fix is verified by re-running the tests rather
+  than trusted.
 - Root-cause rules cover the failure shapes the analyzer can reason about.
   Anything else is reported as `unknown` rather than guessed at.
 - A backend handler's body is read with text patterns, not a parser, so any
@@ -604,8 +691,8 @@ Known and deliberate, as of phase 4:
 
 ## Roadmap
 
-Phases 8–10 in the table at the top, in order. Regression runs next, then
-AI fixing.
+Phase 10 in the table at the top: more frontend frameworks, more backend
+parsers, more AI providers.
 
 ## Contributing
 

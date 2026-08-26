@@ -16,9 +16,9 @@ from webqa.tests.regression import (
     Selection,
     Verdict,
     baseline_from_history,
+    bug_test_ids,
     compare,
     select,
-    tests_for_bug,
 )
 from webqa.tests.results import Outcome, RunSummary, TestResult
 
@@ -300,7 +300,7 @@ def test_counts_cover_every_verdict() -> None:
 # -- bug-driven selection -------------------------------------------------
 
 
-def test_tests_for_bug_reads_the_collection() -> None:
+def test_bug_test_ids_reads_the_collection() -> None:
     from webqa.reports.models import BugCollection, BugReport, Severity
 
     collection = BugCollection(
@@ -317,9 +317,9 @@ def test_tests_for_bug_reads_the_collection() -> None:
         ]
     )
 
-    ids, title = tests_for_bug(collection, "BUG-003")
+    ids, title = bug_test_ids(collection, "BUG-003")
 
     assert ids == {"TEST-014", "TEST-018"}
     assert title == "Dashboard throws"
-    assert tests_for_bug(collection, "BUG-999") == (set(), None)
-    assert tests_for_bug(None, "BUG-003") == (set(), None)
+    assert bug_test_ids(collection, "BUG-999") == (set(), None)
+    assert bug_test_ids(None, "BUG-003") == (set(), None)

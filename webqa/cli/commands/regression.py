@@ -24,9 +24,9 @@ from webqa.tests.regression import (
     Selection,
     Verdict,
     baseline_from_history,
+    bug_test_ids,
     compare,
     select,
-    tests_for_bug,
 )
 from webqa.util.console import banner, console, ok, warn
 
@@ -89,25 +89,29 @@ def regression_command(
         banner("Regression suite")
 
     plan = require_plan(config)
-    target = resolve_target(url, config)
     apply_browser_flags(config, headed, headless)
 
+    # Preconditions in order of specificity: there is no point asking for a
+    # URL when there is nothing to compare against or nothing to run.
     with History(config) as history:
         baseline = baseline_from_history(history, baseline_run)
 
+    if baseline_run and not baseline:
+        console.print(f"[webqa.error]No run recorded as '{baseline_run}'.[/webqa.error]")
+        console.print(
+            "[webqa.dim]See what is recorded with [bold]webqa history[/bold].[/webqa.dim]"
+        )
+        raise typer.Exit(code=2)
     if not baseline:
         console.print(
             "[webqa.error]No history to compare against.[/webqa.error] "
             "Run [bold]webqa test[/bold] at least once first."
         )
         raise typer.Exit(code=2)
-    if baseline_run and not baseline.outcomes:
-        console.print(f"[webqa.error]No run recorded as '{baseline_run}'.[/webqa.error]")
-        raise typer.Exit(code=2)
 
     only_tests = None
     if bug_id:
-        only_tests, title = tests_for_bug(
+        only_tests, title = bug_test_ids(
             bug_reports.load(bug_reports.bugs_path(config)), bug_id
         )
         if not only_tests:
@@ -128,6 +132,7 @@ def regression_command(
         _print_excluded(excluded)
         raise typer.Exit(code=2)
 
+    target = resolve_target(url, config)
     if not json_output:
         console.print(
             f"[webqa.dim]{len(selected)} test(s), against "

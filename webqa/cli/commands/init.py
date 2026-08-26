@@ -31,6 +31,7 @@ traces/
 evidence/
 reports/
 memory/
+fixes/
 *.log
 """
 
@@ -46,6 +47,7 @@ This directory holds WebQA's project workspace.
 - `screenshots/`  -- captured evidence
 - `traces/`       -- Playwright traces
 - `evidence/`     -- per-run failure evidence bundles
+- `fixes/`        -- backups of files an AI fix overwrote (used by --revert)
 - `memory/`       -- cached project analysis
 
 Credentials are never stored here. Test accounts are referenced by environment

@@ -52,6 +52,7 @@ webqa/
 │   ├── data.py         seeded test data; placeholders resolved at run time
 │   ├── executor.py     runs a plan, decides outcomes, stores evidence
 │   ├── assertions.py   expectation checks against an Observation
+│   ├── regression.py   baselines and verdicts against recorded history
 │   └── results.py      typed results and run summaries
 ├── debugger/       why a failure happened
 │   ├── evidence.py     failure bundles: manifest, DOM, console, network, trace
@@ -69,7 +70,10 @@ webqa/
 │   ├── models.py       runs, results, bugs, sightings
 │   ├── history.py      the facade everything else uses
 │   └── repositories/   the only code that talks to the database
-├── agent/          planning and staged AI context
+├── agent/          planning, staged AI context, and fixes
+│   ├── planner.py      AI-proposed tests, validated before they enter a plan
+│   ├── context.py      staged context: planning, execution, debugging
+│   └── fixer.py        anchored edits, validation, backups, revert
 ├── providers/      interchangeable AI providers
 ├── config/         typed configuration and YAML loading
 └── util/           console, logging, paths, git, redaction

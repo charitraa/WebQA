@@ -287,8 +287,12 @@ def _verdict(previous: str | None, current: str) -> Verdict:
     return Verdict.STILL_FAILING
 
 
-def tests_for_bug(collection, bug_id: str) -> tuple[set[str], str | None]:
-    """The tests that found a bug, so a fix can be checked against them."""
+def bug_test_ids(collection, bug_id: str) -> tuple[set[str], str | None]:
+    """The tests that found a bug, so a fix can be checked against them.
+
+    Named to avoid starting with ``test``: pytest collects any imported
+    name matching ``test*`` as a test case.
+    """
     if collection is None:
         return set(), None
     bug = collection.by_id(bug_id)

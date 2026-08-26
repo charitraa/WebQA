@@ -50,6 +50,7 @@ def _register_commands() -> None:
     """
     from webqa.cli.commands import (
         bugs,
+        fix,
         history,
         init,
         pending,
@@ -67,6 +68,7 @@ def _register_commands() -> None:
     test.register(app)
     regression.register(app)
     bugs.register(app)
+    fix.register(app)
     report.register(app)
     history.register(app)
     status.register(app)

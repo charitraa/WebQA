@@ -452,3 +452,126 @@ def test_history_before_any_run_says_nothing_is_recorded(
 
     assert result.exit_code == 0
     assert "No runs have been recorded" in result.stdout
+
+
+# -- regression -----------------------------------------------------------
+
+
+def _record_run(tmp_path: Path, monkeypatch, outcomes: dict[str, str], run_id: str) -> None:
+    """Put a recorded run into history without launching a browser."""
+    from webqa.config.loader import load_config
+    from webqa.storage.history import History
+    from webqa.tests.models import TestCategory
+    from webqa.tests.results import Outcome, RunSummary, TestResult
+
+    config = load_config(tmp_path)
+    results = [
+        TestResult(
+            test_id=test_id,
+            name=f"Test {test_id}",
+            category=TestCategory.FUNCTIONAL,
+            outcome=Outcome(outcome),
+        )
+        for test_id, outcome in outcomes.items()
+    ]
+    with History(config) as history:
+        history.record(RunSummary(run_id=run_id, results=results))
+
+
+def test_regression_without_history_says_to_run_tests_first(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _init_scan(tmp_path, monkeypatch)
+    runner.invoke(app, ["plan", "--force"])
+
+    result = runner.invoke(app, ["regression"])
+
+    assert result.exit_code == 2
+    assert "No history to compare against" in result.stdout
+
+
+def test_regression_rejects_combined_selections(tmp_path: Path, monkeypatch) -> None:
+    _init_scan(tmp_path, monkeypatch)
+    runner.invoke(app, ["plan", "--force"])
+    _record_run(tmp_path, monkeypatch, {"TEST-001": "passed"}, "20260825-120000")
+
+    result = runner.invoke(app, ["regression", "--passing", "--failing"])
+
+    assert result.exit_code == 2
+    assert "cannot be combined" in result.stdout
+
+
+def test_regression_reports_when_nothing_matches_the_selection(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Every known test failed, so the strict suite has nothing to protect."""
+    _init_scan(tmp_path, monkeypatch)
+    runner.invoke(app, ["plan", "--force"])
+    _record_run(tmp_path, monkeypatch, {"TEST-001": "failed"}, "20260825-120000")
+
+    result = runner.invoke(app, ["regression", "--passing"])
+
+    assert result.exit_code == 2
+    assert "No tests to run" in result.stdout
+    assert "was failed, not passing" in result.stdout
+
+
+def test_regression_rejects_an_unknown_baseline(tmp_path: Path, monkeypatch) -> None:
+    _init_scan(tmp_path, monkeypatch)
+    runner.invoke(app, ["plan", "--force"])
+    _record_run(tmp_path, monkeypatch, {"TEST-001": "passed"}, "20260825-120000")
+
+    result = runner.invoke(app, ["regression", "--baseline", "20990101-000000"])
+
+    assert result.exit_code == 2
+    assert "No run recorded" in result.stdout
+
+
+# -- fix ------------------------------------------------------------------
+
+
+def test_fix_refuses_while_ai_fixes_are_disabled(tmp_path: Path, monkeypatch) -> None:
+    """The default is off, because a fix rewrites the user's source."""
+    _record_bugs(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["fix", "BUG-001"])
+
+    assert result.exit_code == 2
+    assert "AI fixes are disabled" in result.stdout
+    assert "allow_ai_fixes" in result.stdout
+
+
+def test_fix_needs_a_provider_even_when_enabled(tmp_path: Path, monkeypatch) -> None:
+    _record_bugs(tmp_path, monkeypatch)
+    config_path = tmp_path / ".webqa" / "config.yaml"
+    config_path.write_text(
+        config_path.read_text(encoding="utf-8").replace(
+            "allow_ai_fixes: false", "allow_ai_fixes: true"
+        ),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["fix", "BUG-001"])
+
+    assert result.exit_code == 2
+    assert "No AI provider is configured" in result.stdout
+    # Rich wraps at the terminal width, so assert on a phrase that cannot split.
+    assert "invent" in result.stdout
+
+
+def test_fix_rejects_an_unknown_bug(tmp_path: Path, monkeypatch) -> None:
+    _record_bugs(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["fix", "BUG-404"])
+
+    assert result.exit_code == 2
+    assert "No bug matching" in result.stdout
+
+
+def test_fix_revert_without_a_prior_fix_says_so(tmp_path: Path, monkeypatch) -> None:
+    _record_bugs(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["fix", "BUG-001", "--revert"])
+
+    assert result.exit_code == 2
+    assert "No fix has been applied" in result.stdout
