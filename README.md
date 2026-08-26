@@ -110,20 +110,31 @@ webqa --version
 
 ## Quick start
 
-```bash
-cd path/to/your-react-app
+Four commands to a real browser run. Three of them are one-time setup.
 
-webqa init      # create .webqa/
+```bash
+cd path/to/your-app
+
+webqa init      # once, ever - creates .webqa/
 webqa scan      # analyse the source
-webqa status    # show project state
+webqa plan      # turn that analysis into a test plan
+webqa test      # <- drive a real browser against your running app
 ```
+
+**After that, testing is one command.** Just `webqa test`. You only go back to
+`scan` and `plan` when the application's routes, forms or endpoints actually
+change.
+
+`webqa test` needs your app **running** - it drives a real browser at it.
 
 Try it against the bundled demo app, which is deliberately broken:
 
 ```bash
 cd examples/demo-react-app
-webqa init
-webqa scan --routes --forms --apis
+node server.mjs & npx vite --port 5173 &   # start the app under test
+
+webqa init && webqa scan && webqa plan
+webqa test --headless
 ```
 
 ---
@@ -144,6 +155,40 @@ webqa scan --routes --forms --apis
 | `webqa status` | Show configuration, credentials availability and analysis freshness. |
 
 Global flags: `--verbose` for debug logging, `--version`, `-h/--help`.
+
+### Which of these do you actually need?
+
+**Four.** The other six read what a run already produced, so nothing breaks if
+you never call them.
+
+| Command | Needs | Run it to test? |
+|---------|-------|-----------------|
+| `init` | nothing | **Yes** - once per project |
+| `scan` | a config | **Yes** - again when the source changes |
+| `plan` | an analysis | **Yes** - again after a scan |
+| `test` | a plan, and the app running | **Yes** - this *is* the test run |
+| `bugs` | a finished run | No - reads the last run |
+| `report` | a finished run | No - reads the last run |
+| `history` | a finished run | No - reads the database |
+| `regression` | history and a plan | No - an *alternative* to `test` |
+| `fix` | a bug, an AI provider, and `allow_ai_fixes` | No - opt-in, edits your source |
+| `status` | a config | No - a diagnostic, safe any time |
+
+Each command says what is missing rather than failing obscurely: `webqa test`
+without a plan tells you to run `webqa plan`, and `webqa bugs` before any run
+tells you to run `webqa test`.
+
+Two worth knowing about:
+
+**`webqa regression` replaces `webqa test` once you have history.** Same
+execution, same evidence, same bug reports - but it compares the result against
+what was passing before, and exits non-zero when something that used to work
+stops working. That is the one to put in CI.
+
+**`webqa fix` is off by default.** It modifies your source, so it stays
+disabled until you set `security.allow_ai_fixes: true`. Use `--dry-run` to see
+the patch without writing anything.
+
 
 ### `webqa init`
 
