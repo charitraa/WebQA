@@ -531,6 +531,7 @@ additional tests and explains failures.
 | OpenAI | `openai` | `OPENAI_API_KEY` |
 | Azure OpenAI | `azure` | `AZURE_OPENAI_API_KEY` |
 | Anthropic | `anthropic` | `ANTHROPIC_API_KEY` |
+| Claude Code (Pro/Max subscription) | `claude-code` | none — uses your `claude login` |
 | Google Gemini | `gemini` | `GEMINI_API_KEY` |
 | Groq | `groq` | `GROQ_API_KEY` |
 | Mistral | `mistral` | `MISTRAL_API_KEY` |
@@ -545,6 +546,11 @@ additional tests and explains failures.
 export NVIDIA_API_KEY=nvapi-...
 webqa plan --ai
 ```
+
+**No API key?** A Claude Pro or Max subscription is not API access, but it does
+include the Claude Code CLI. `ai.provider: claude-code` drives that CLI, so
+Claude works with your existing login and no key at all — see
+[docs/ai-providers.md](docs/ai-providers.md#claude-with-a-pro-or-max-subscription-and-no-api-key).
 
 Each provider's endpoint and starting model are already known, so naming the
 provider is usually the whole configuration. The two exceptions are `azure` and

@@ -19,6 +19,7 @@ from webqa.providers.base import (
     Usage,
     extract_json,
 )
+from webqa.providers.claude_code import ClaudeCodeProvider
 from webqa.providers.gemini import GeminiProvider
 from webqa.providers.openai import (
     CustomProvider,
@@ -46,6 +47,7 @@ PROVIDERS: dict[str, type[AIProvider]] = {
     "xai": XAIProvider,
     "ollama": OllamaProvider,
     "anthropic": AnthropicProvider,
+    "claude-code": ClaudeCodeProvider,
     "gemini": GeminiProvider,
     "custom": CustomProvider,
     "null": NullProvider,
@@ -66,6 +68,16 @@ def available_providers() -> list[str]:
     return [name for name in PROVIDERS if name != "null"]
 
 
+def provider_needs_endpoint(name: str) -> bool:
+    """Whether an unset ``ai.base_url`` is a misconfiguration for *name*.
+
+    A provider that runs a local executable reaches no URL, so asking it for
+    an endpoint would report a problem that does not exist.
+    """
+    provider_class = PROVIDERS.get(name)
+    return bool(getattr(provider_class, "needs_endpoint", True))
+
+
 def provider_requires_key(name: str) -> bool:
     """Whether *name* needs an API key to work.
 
@@ -82,6 +94,7 @@ __all__ = [
     "AIResponse",
     "AnthropicProvider",
     "AzureOpenAIProvider",
+    "ClaudeCodeProvider",
     "CustomProvider",
     "DeepSeekProvider",
     "GeminiProvider",
@@ -100,6 +113,7 @@ __all__ = [
     "Usage",
     "XAIProvider",
     "available_providers",
+    "provider_needs_endpoint",
     "extract_json",
     "get_provider",
     "provider_requires_key",

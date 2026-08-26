@@ -18,6 +18,7 @@ BrowserName = Literal["chromium", "firefox", "webkit"]
 ProviderName = Literal[
     "openai",
     "anthropic",
+    "claude-code",
     "gemini",
     "nvidia",
     "ollama",
@@ -180,6 +181,9 @@ PROVIDER_DEFAULT_MODELS: dict[str, str] = {
     "nvidia": "nvidia/nemotron-3-nano-30b-a3b",
     "ollama": "llama3.1",
     "anthropic": "claude-sonnet-4-5",
+    # The CLI resolves this alias to a current model itself, which is why
+    # an alias is preferred here over an id that can reach end of life.
+    "claude-code": "sonnet",
     "gemini": "gemini-2.0-flash",
     "groq": "openai/gpt-oss-20b",
     "mistral": "mistral-small-latest",

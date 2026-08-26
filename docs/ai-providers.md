@@ -24,6 +24,7 @@ than degrading into invented output.
 | OpenAI | `openai` | `OPENAI_API_KEY` | `https://api.openai.com/v1` | `gpt-4o-mini` |
 | Azure OpenAI | `azure` | `AZURE_OPENAI_API_KEY` | *your resource* | *your deployment* |
 | Anthropic | `anthropic` | `ANTHROPIC_API_KEY` | `https://api.anthropic.com/v1` | `claude-sonnet-4-5` |
+| Claude Code (subscription) | `claude-code` | none — uses your login | the `claude` CLI | `sonnet` |
 | Google Gemini | `gemini` | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta` | `gemini-2.0-flash` |
 | Groq | `groq` | `GROQ_API_KEY` | `https://api.groq.com/openai/v1` | `openai/gpt-oss-20b` |
 | Mistral | `mistral` | `MISTRAL_API_KEY` | `https://api.mistral.ai/v1` | `mistral-small-latest` |
@@ -57,6 +58,61 @@ you created in the Azure portal.
 ```
 
 `webqa status` reports the same thing before you run anything.
+
+## Claude with a Pro or Max subscription, and no API key
+
+A Claude **Pro or Max subscription is not API access**. Those are billed
+separately, and a chat subscription gives you no `ANTHROPIC_API_KEY` to put in
+`ai.api_key_env`.
+
+What a subscription *does* include is the Claude Code CLI, which signs in
+against the same account and has a non-interactive mode. The `claude-code`
+provider drives that:
+
+```bash
+claude login          # once, if you have not already
+```
+
+```yaml
+ai:
+  provider: claude-code
+  model: sonnet         # or haiku, or opus
+```
+
+No key, no endpoint. WebQA never sees a credential — the CLI holds the session.
+`ai.model` takes the CLI's aliases so it resolves to a current model itself,
+rather than a pinned id that can reach end of life. `ai.base_url` is unused
+except to name the executable if it is not simply `claude`.
+
+### What to know before choosing it
+
+**It spends your subscription's limits, not API credits.** Those limits exist
+to bound bulk automated use. Planning a suite is well within normal developer
+use; putting it in a loop is not. If you do hit the limit, the CLI says so and
+WebQA reports the message verbatim rather than retrying.
+
+**It is slower.** Every call starts a process and an agent session, so expect
+roughly 5 seconds before the first token against about 0.9 seconds for a fast
+HTTP provider. For `webqa plan --ai`, which makes one call, that is
+irrelevant. It is the wrong choice for anything chatty.
+
+**Its tools are switched off.** Claude Code is an agent that can read and edit
+files; here it is wanted only as a text generator, so `Bash`, `Read`, `Write`,
+`Edit` and the rest are disabled on every invocation. A prompt that happens to
+mention a path cannot cause the CLI to go and read it. What WebQA sends is
+what the analyzer chose to send — capped and redacted exactly as for every
+other provider.
+
+**Check your own terms.** Whether a given volume of automated use fits your
+subscription is a question about your agreement with Anthropic, not something
+this tool can answer for you.
+
+Measured from this repository, planning against the bundled demo app:
+
+| Provider | Proposed | Accepted |
+|----------|----------|----------|
+| `claude-code` (`haiku`) | 8 | 8 |
+| `nvidia` (`nemotron-3-nano-30b-a3b`) | 6 | 4 |
 
 ## Azure OpenAI setup
 

@@ -7,7 +7,7 @@ from rich.table import Table
 
 from webqa.analyzer.project import load_analysis
 from webqa.cli.context import require_config
-from webqa.providers import provider_requires_key
+from webqa.providers import provider_needs_endpoint, provider_requires_key
 from webqa.util.console import banner, console, warn
 
 
@@ -70,7 +70,7 @@ def _print_ai_state(config) -> None:
 
     # Two providers address a deployment the user named, so an unset endpoint
     # or model is a misconfiguration rather than a default waiting to apply.
-    if not config.ai.resolve_base_url():
+    if provider_needs_endpoint(provider) and not config.ai.resolve_base_url():
         warn(f"{provider} has no endpoint. Set [bold]ai.base_url[/bold].")
     if not config.ai.resolve_model():
         warn(f"{provider} has no model. Set [bold]ai.model[/bold].")

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 from pydantic import BaseModel
@@ -512,3 +514,133 @@ def test_a_complete_reply_without_json_is_reported_as_such(monkeypatch) -> None:
     monkeypatch.setattr(provider, "_complete", complete)
     with pytest.raises(ProviderError, match="did not return JSON"):
         provider.structured_output(Answer, "give me an answer")
+
+
+# -- Claude Code (subscription, not API) ----------------------------------
+
+
+def test_claude_code_needs_neither_key_nor_endpoint() -> None:
+    """A Pro subscription has no API key, and a subprocess has no URL."""
+    from webqa.providers import provider_needs_endpoint
+
+    assert not provider_requires_key("claude-code")
+    assert not provider_needs_endpoint("claude-code")
+    # An alias, so the CLI resolves it to a current model rather than a
+    # pinned id that can reach end of life.
+    assert AIConfig(provider="claude-code").resolve_model() == "sonnet"
+
+
+def test_claude_code_is_unavailable_without_the_cli(monkeypatch) -> None:
+    from webqa.providers import claude_code
+
+    monkeypatch.setattr(claude_code.shutil, "which", lambda _name: None)
+    provider = get_provider(AIConfig(provider="claude-code"))
+    assert not provider.is_available()
+    with pytest.raises(ProviderUnavailable, match="claude"):
+        provider.generate("hi")
+
+
+def test_claude_code_disables_tools_and_pipes_the_prompt(monkeypatch) -> None:
+    """Claude Code is an agent; here it must be only a text generator."""
+    from webqa.providers import claude_code
+
+    seen: dict = {}
+
+    def fake_run(command, input=None, **kwargs):
+        seen.update(command=command, input=input)
+        return _CompletedProcess(
+            0,
+            json.dumps(
+                {
+                    "is_error": False,
+                    "result": "hello",
+                    "stop_reason": "end_turn",
+                    "usage": {"input_tokens": 3, "output_tokens": 4},
+                }
+            ),
+        )
+
+    monkeypatch.setattr(claude_code.shutil, "which", lambda _name: "/usr/bin/claude")
+    monkeypatch.setattr(claude_code.subprocess, "run", fake_run)
+
+    response = get_provider(AIConfig(provider="claude-code")).generate(
+        "analyse this", system="Be terse."
+    )
+
+    assert "--disallowed-tools" in seen["command"]
+    for tool in ("Bash", "Edit", "Write", "Read"):
+        assert tool in seen["command"], tool
+    # A 60k-character analysis would exceed the argument limit, so the prompt
+    # goes on stdin rather than argv.
+    assert seen["input"] == "analyse this"
+    assert "analyse this" not in " ".join(seen["command"])
+    assert "--append-system-prompt" in seen["command"]
+
+    assert response.text == "hello"
+    assert response.provider == "claude-code"
+    assert response.total_tokens == 7
+
+
+def test_claude_code_reports_a_cli_failure_verbatim(monkeypatch) -> None:
+    from webqa.providers import claude_code
+
+    monkeypatch.setattr(claude_code.shutil, "which", lambda _name: "/usr/bin/claude")
+    monkeypatch.setattr(
+        claude_code.subprocess,
+        "run",
+        lambda *a, **k: _CompletedProcess(1, "", "Usage limit reached"),
+    )
+    with pytest.raises(ProviderError, match="Usage limit reached"):
+        get_provider(AIConfig(provider="claude-code")).generate("hi")
+
+
+def test_claude_code_surfaces_an_error_result(monkeypatch) -> None:
+    from webqa.providers import claude_code
+
+    monkeypatch.setattr(claude_code.shutil, "which", lambda _name: "/usr/bin/claude")
+    monkeypatch.setattr(
+        claude_code.subprocess,
+        "run",
+        lambda *a, **k: _CompletedProcess(
+            0, json.dumps({"is_error": True, "result": "credit balance too low"})
+        ),
+    )
+    with pytest.raises(ProviderError, match="credit balance"):
+        get_provider(AIConfig(provider="claude-code")).generate("hi")
+
+
+def test_claude_code_tolerates_a_warning_beside_its_json(monkeypatch) -> None:
+    """The CLI sometimes prints a diagnostic line next to its JSON."""
+    from webqa.providers import claude_code
+
+    noisy = (
+        "Client.listTools() called but server does not advertise tools capability\n"
+        + json.dumps({"is_error": False, "result": "ok", "usage": {}})
+    )
+    monkeypatch.setattr(claude_code.shutil, "which", lambda _name: "/usr/bin/claude")
+    monkeypatch.setattr(
+        claude_code.subprocess, "run", lambda *a, **k: _CompletedProcess(0, noisy)
+    )
+    assert get_provider(AIConfig(provider="claude-code")).generate("hi").text == "ok"
+
+
+def test_claude_code_timeout_names_the_setting(monkeypatch) -> None:
+    import subprocess as sp
+
+    from webqa.providers import claude_code
+
+    def explode(*args, **kwargs):
+        raise sp.TimeoutExpired(cmd="claude", timeout=5)
+
+    monkeypatch.setattr(claude_code.shutil, "which", lambda _name: "/usr/bin/claude")
+    monkeypatch.setattr(claude_code.subprocess, "run", explode)
+    config = AIConfig(provider="claude-code", timeout=5)
+    with pytest.raises(ProviderError, match="ai.timeout"):
+        get_provider(config).generate("hi")
+
+
+class _CompletedProcess:
+    def __init__(self, returncode: int, stdout: str = "", stderr: str = "") -> None:
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr

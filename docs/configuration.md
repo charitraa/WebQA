@@ -43,7 +43,7 @@ variables to read credentials from — so it is safe to commit.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `provider` | `null` | One of `openai`, `azure`, `anthropic`, `gemini`, `nvidia`, `groq`, `mistral`, `deepseek`, `openrouter`, `together`, `xai`, `ollama`, `custom`, or `null` for none. |
+| `provider` | `null` | One of `openai`, `azure`, `anthropic`, `gemini`, `nvidia`, `claude-code`, `groq`, `mistral`, `deepseek`, `openrouter`, `together`, `xai`, `ollama`, `custom`, or `null` for none. |
 | `model` | provider default | Model identifier. For `azure` this is the **deployment name**. Required for `azure` and `custom`. |
 | `api_key_env` | provider default | Environment variable holding the key, e.g. `OPENAI_API_KEY`, `GROQ_API_KEY`, `AZURE_OPENAI_API_KEY`. `ollama` and `custom` need none. |
 | `base_url` | provider default | The API endpoint. Required for `azure` and `custom`, which have no default. |

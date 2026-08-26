@@ -79,6 +79,9 @@ class AIProvider(ABC):
 
     #: Short identifier, matching the value of ``ai.provider``.
     name: str = "base"
+    #: Whether this provider reaches an HTTP endpoint. False for one that runs
+    #: a local executable instead, where `ai.base_url` names no URL.
+    needs_endpoint: bool = True
 
     def __init__(self, config: AIConfig) -> None:
         self.config = config
