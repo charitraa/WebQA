@@ -21,27 +21,6 @@ evidence actually collected. Unimplemented functionality says
 
 ---
 
-## Status
-
-WebQA is being built in phases. This is what works today.
-
-| Phase | Capability | State |
-|-------|-----------|-------|
-| 1 | `webqa init`, `webqa scan`, `webqa status` — real React/Vite/TS source analysis | **Done** |
-| 2 | `webqa plan` — structured test generation, AI provider abstraction | **Done** |
-| 3 | `webqa test` — Playwright execution, assertions, safety gate | **Done** |
-| 4 | Browser observation — DOM, console, network, screenshots, traces, evidence bundles | **Done** |
-| 5 | Failure analysis — signals, source mapping, root cause with confidence | **Done** |
-| 6 | Bug reports — deduplicated, stable ids, Markdown/HTML/JSON reports | **Done** |
-| 7 | Test history — runs, results, bug sightings, change detection | **Done** |
-| 8 | Regression testing — baselines, verdicts, regression gate | **Done** |
-| 9 | AI fixing — anchored edits, confirmation, backups, verification | **Done** |
-| 10 | More frameworks and AI providers | **Done** |
-
-Commands from unbuilt phases are not registered and not faked.
-
----
-
 ## How it works
 
 ```mermaid
