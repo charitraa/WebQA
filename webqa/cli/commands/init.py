@@ -17,6 +17,7 @@ from webqa.config.models import (
     TestAccount,
     WebQAConfig,
 )
+from webqa.providers import available_providers
 from webqa.util.console import banner, console, info, ok, warn
 
 #: Written into ``.webqa/.gitignore`` so run artefacts never reach a commit.
@@ -71,7 +72,9 @@ def init_command(
     ),
     backend_url: str = typer.Option(None, "--backend-url", help="Backend API base URL."),
     provider: str = typer.Option(
-        None, "--ai-provider", help="AI provider: openai, anthropic, gemini, ollama."
+        None,
+        "--ai-provider",
+        help="AI provider. See `webqa init --help` output below for the full list.",
     ),
     force: bool = typer.Option(
         False, "--force", help="Overwrite an existing .webqa/config.yaml."
@@ -107,7 +110,7 @@ def init_command(
                 email_env="WEBQA_ADMIN_EMAIL", password_env="WEBQA_ADMIN_PASSWORD"
             ),
         ),
-        ai=AIConfig(provider=provider or "null"),
+        ai=AIConfig(provider=_valid_provider(provider)),
         project_root=root,
     )
 
@@ -278,3 +281,21 @@ def _detect_backend_port(root: Path) -> int | None:
     if (root / "manage.py").is_file():
         return 8000
     return None
+
+
+def _valid_provider(provider: str | None) -> str:
+    """Reject an unknown ``--ai-provider`` with the list, not a traceback.
+
+    The name is a Literal on :class:`AIConfig`, so an unrecognised value would
+    otherwise surface as a pydantic validation error.
+    """
+    if not provider:
+        return "null"
+    name = provider.strip().lower()
+    if name in available_providers() or name == "null":
+        return name
+    console.print(f"[webqa.error]Unknown AI provider '{provider}'.[/webqa.error]")
+    console.print(
+        f"[webqa.dim]Choose one of: {', '.join(available_providers())}.[/webqa.dim]"
+    )
+    raise typer.Exit(code=2)

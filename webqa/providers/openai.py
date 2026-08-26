@@ -1,8 +1,13 @@
 """OpenAI-compatible providers.
 
-One wire format covers OpenAI itself, NVIDIA NIM
-(``https://integrate.api.nvidia.com/v1``) and a local Ollama server, so they
-share an implementation and differ only in defaults.
+One wire format -- ``POST {base_url}/chat/completions`` with a bearer token --
+covers OpenAI itself and every host that copied it: NVIDIA NIM, Groq, Mistral,
+DeepSeek, OpenRouter, Together, xAI and a local Ollama server. They share one
+implementation and differ only in defaults, so adding the next one is a
+subclass and two dictionary entries.
+
+Azure OpenAI speaks the same JSON but addresses it differently, so it lives in
+:mod:`webqa.providers.azure` rather than being bent into this class.
 """
 
 from __future__ import annotations
@@ -23,6 +28,8 @@ class OpenAICompatibleProvider(AIProvider):
     name = "openai"
     #: Whether a missing API key makes the provider unusable.
     requires_api_key = True
+    #: Headers a specific host wants on top of the common ones.
+    extra_headers: dict[str, str] = {}
 
     def is_available(self) -> bool:
         if not self.requires_api_key:
@@ -30,7 +37,7 @@ class OpenAICompatibleProvider(AIProvider):
         return bool(self.config.resolve_api_key())
 
     def _headers(self) -> dict[str, str]:
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", **self.extra_headers}
         key = self.config.resolve_api_key()
         if key:
             headers["Authorization"] = f"Bearer {key}"
@@ -58,7 +65,15 @@ class OpenAICompatibleProvider(AIProvider):
 
         base_url = self.config.resolve_base_url()
         if not base_url:
-            raise ProviderError(f"No base URL configured for {self.name}.")
+            raise ProviderError(
+                f"No base URL configured for {self.name}. Set `ai.base_url` in "
+                ".webqa/config.yaml."
+            )
+        if not self.config.resolve_model():
+            raise ProviderError(
+                f"No model configured for {self.name}. Set `ai.model` in "
+                ".webqa/config.yaml."
+            )
         url = f"{base_url}/chat/completions"
 
         try:
@@ -120,6 +135,71 @@ class OllamaProvider(OpenAICompatibleProvider):
     """A local Ollama server, which needs no API key."""
 
     name = "ollama"
+    requires_api_key = False
+
+
+class GroqProvider(OpenAICompatibleProvider):
+    """Groq's hosted inference, keyed by ``GROQ_API_KEY``.
+
+    Fast enough that the default ``ai.timeout`` is never the binding
+    constraint; model ids are bare, for example ``llama-3.3-70b-versatile``.
+    """
+
+    name = "groq"
+
+
+class MistralProvider(OpenAICompatibleProvider):
+    """Mistral's La Plateforme, keyed by ``MISTRAL_API_KEY``."""
+
+    name = "mistral"
+
+
+class DeepSeekProvider(OpenAICompatibleProvider):
+    """DeepSeek, keyed by ``DEEPSEEK_API_KEY``.
+
+    ``deepseek-reasoner`` emits a long chain of thought before its answer;
+    :func:`~webqa.providers.base.extract_json` still finds the JSON, but raise
+    ``ai.max_tokens`` if replies come back truncated.
+    """
+
+    name = "deepseek"
+
+
+class OpenRouterProvider(OpenAICompatibleProvider):
+    """OpenRouter, a gateway in front of many vendors.
+
+    Model ids are namespaced by vendor (``anthropic/claude-sonnet-4-5``,
+    ``openai/gpt-4o-mini``). The ``X-Title`` header is what OpenRouter shows in
+    its own dashboard, so runs are attributable to WebQA rather than anonymous.
+    """
+
+    name = "openrouter"
+    extra_headers = {"X-Title": "WebQA"}
+
+
+class TogetherProvider(OpenAICompatibleProvider):
+    """Together AI, keyed by ``TOGETHER_API_KEY``."""
+
+    name = "together"
+
+
+class XAIProvider(OpenAICompatibleProvider):
+    """xAI (Grok), keyed by ``XAI_API_KEY``."""
+
+    name = "xai"
+
+
+class CustomProvider(OpenAICompatibleProvider):
+    """Any other OpenAI-compatible endpoint: a proxy, vLLM, LM Studio, LiteLLM.
+
+    Nothing is assumed. There is no default endpoint, no default model and no
+    default key variable, because a wrong guess here means sending an
+    application's structure to a host the user never named. ``ai.base_url`` and
+    ``ai.model`` are required; ``ai.api_key_env`` is optional, since a gateway
+    on localhost may want no key at all.
+    """
+
+    name = "custom"
     requires_api_key = False
 
 

@@ -7,6 +7,7 @@ from rich.table import Table
 
 from webqa.analyzer.project import load_analysis
 from webqa.cli.context import require_config
+from webqa.providers import provider_requires_key
 from webqa.util.console import banner, console, warn
 
 
@@ -57,13 +58,22 @@ def _print_ai_state(config) -> None:
         )
         console.print()
         return
+    provider = config.ai.provider
     key = config.ai.resolve_api_key()
     if key:
-        console.print(f"[green]✓[/green] {config.ai.provider} API key found in environment")
-    elif config.ai.provider == "ollama":
-        console.print(f"[green]✓[/green] {config.ai.provider} needs no API key")
+        console.print(f"[green]✓[/green] {provider} API key found in environment")
+    elif not provider_requires_key(provider):
+        # A local server or a keyless gateway is configured, not broken.
+        console.print(f"[green]✓[/green] {provider} needs no API key")
     else:
-        warn(f"{config.ai.provider} API key not found in the environment")
+        warn(f"{provider} API key not found in the environment")
+
+    # Two providers address a deployment the user named, so an unset endpoint
+    # or model is a misconfiguration rather than a default waiting to apply.
+    if not config.ai.resolve_base_url():
+        warn(f"{provider} has no endpoint. Set [bold]ai.base_url[/bold].")
+    if not config.ai.resolve_model():
+        warn(f"{provider} has no model. Set [bold]ai.model[/bold].")
     console.print()
 
 

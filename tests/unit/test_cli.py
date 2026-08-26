@@ -63,6 +63,22 @@ def test_init_detects_vite_port(tmp_path: Path) -> None:
     assert data["application"]["frontend_url"] == "http://localhost:4321"
 
 
+def test_init_accepts_any_registered_ai_provider(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["init", str(tmp_path), "--ai-provider", "groq"])
+    assert result.exit_code == 0
+    config = yaml.safe_load((tmp_path / ".webqa" / "config.yaml").read_text())
+    assert config["ai"]["provider"] == "groq"
+
+
+def test_init_rejects_an_unknown_ai_provider_with_the_list(tmp_path: Path) -> None:
+    """A typo must not surface as a pydantic validation traceback."""
+    result = runner.invoke(app, ["init", str(tmp_path), "--ai-provider", "gorq"])
+    assert result.exit_code == 2
+    assert "gorq" in result.stdout
+    assert "groq" in result.stdout
+    assert not (tmp_path / ".webqa" / "config.yaml").exists()
+
+
 def test_init_refuses_to_clobber_without_force(tmp_path: Path) -> None:
     runner.invoke(app, ["init", str(tmp_path)])
     second = runner.invoke(app, ["init", str(tmp_path)])

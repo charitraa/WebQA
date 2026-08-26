@@ -22,12 +22,91 @@ than degrading into invented output.
 |----------|---------------|-------------|------------------|---------------|
 | NVIDIA NIM | `nvidia` | `NVIDIA_API_KEY` | `https://integrate.api.nvidia.com/v1` | `meta/llama-3.1-8b-instruct` |
 | OpenAI | `openai` | `OPENAI_API_KEY` | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| Azure OpenAI | `azure` | `AZURE_OPENAI_API_KEY` | *your resource* | *your deployment* |
 | Anthropic | `anthropic` | `ANTHROPIC_API_KEY` | `https://api.anthropic.com/v1` | `claude-sonnet-4-5` |
 | Google Gemini | `gemini` | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta` | `gemini-2.0-flash` |
+| Groq | `groq` | `GROQ_API_KEY` | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
+| Mistral | `mistral` | `MISTRAL_API_KEY` | `https://api.mistral.ai/v1` | `mistral-small-latest` |
+| DeepSeek | `deepseek` | `DEEPSEEK_API_KEY` | `https://api.deepseek.com/v1` | `deepseek-chat` |
+| OpenRouter | `openrouter` | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` |
+| Together AI | `together` | `TOGETHER_API_KEY` | `https://api.together.xyz/v1` | `meta-llama/Llama-3.3-70B-Instruct-Turbo` |
+| xAI (Grok) | `xai` | `XAI_API_KEY` | `https://api.x.ai/v1` | `grok-2-latest` |
 | Ollama (local) | `ollama` | none | `http://localhost:11434/v1` | `llama3.1` |
+| Any other gateway | `custom` | *whatever you name* | *required* | *required* |
 
-NVIDIA and Ollama speak the OpenAI wire format, so all three share one
-implementation and differ only in defaults.
+Everything except Anthropic and Gemini speaks the OpenAI chat-completions wire
+format, so they share one implementation and differ only in defaults. Adding
+the next one is a subclass and two dictionary entries.
+
+### Two providers that guess nothing
+
+`azure` and `custom` have no default endpoint and no default model, and that is
+deliberate. Both address a deployment **you** named, and a default would mean
+sending your application's structure to a host you never chose. WebQA refuses
+the request and names the missing setting instead:
+
+```
+No Azure deployment configured. Set `ai.model` to the name of the deployment
+you created in the Azure portal.
+```
+
+`webqa status` reports the same thing before you run anything.
+
+## Azure OpenAI setup
+
+Azure serves the same JSON as OpenAI but reaches it differently: the model is a
+deployment name in the URL path, the key goes in an `api-key` header, and an
+`api-version` query parameter is mandatory.
+
+```bash
+export AZURE_OPENAI_API_KEY=...
+```
+
+```yaml
+ai:
+  provider: azure
+  base_url: https://my-resource.openai.azure.com   # no /openai suffix
+  model: my-gpt-4o-deployment                      # the deployment, not "gpt-4o"
+  api_version: "2024-10-21"
+```
+
+`api_version` defaults to `2024-10-21` and is ignored by every other provider.
+A wrong deployment name returns HTTP 404, which reads like an outage; WebQA
+names the deployment in the error so it reads like the misconfiguration it is.
+
+Azure's content filter returns HTTP 200 with no choices. That is a refusal, not
+a failure, and it is reported as one.
+
+## Groq, Mistral, DeepSeek, Together, xAI
+
+Export the key and name the provider — the endpoint and a starting model are
+already known:
+
+```bash
+export GROQ_API_KEY=gsk_...
+```
+
+```yaml
+ai:
+  provider: groq
+```
+
+DeepSeek's `deepseek-reasoner` emits a long chain of thought before its answer.
+`structured_output` still finds the JSON, but raise `max_tokens` if replies come
+back truncated.
+
+## OpenRouter
+
+One key, many vendors. Model ids are namespaced:
+
+```yaml
+ai:
+  provider: openrouter
+  model: anthropic/claude-sonnet-4-5
+```
+
+WebQA sends `X-Title: WebQA`, so runs are attributable in your OpenRouter
+dashboard rather than anonymous.
 
 ## NVIDIA setup
 
@@ -67,17 +146,23 @@ bigger model only if you find its proposals meaningfully better, and raise
 If a request does time out, WebQA reports it and keeps the deterministic plan
 rather than producing nothing.
 
-## Overriding the endpoint
+## Any other OpenAI-compatible endpoint
 
-Any OpenAI-compatible gateway works by pointing `base_url` at it:
+vLLM, LM Studio, LiteLLM, a corporate proxy — use `custom`, which assumes
+nothing and requires `base_url` and `model`:
 
 ```yaml
 ai:
-  provider: openai
+  provider: custom
   base_url: https://my-gateway.internal/v1
-  api_key_env: MY_GATEWAY_TOKEN
   model: my-model
+  api_key_env: MY_GATEWAY_TOKEN    # optional: omit for a keyless local gateway
 ```
+
+Prefer `custom` over pointing `openai` at a private endpoint. If you set
+`provider: openai` and forget `base_url`, the request silently goes to
+`api.openai.com`; `custom` has no endpoint to fall back to, so a missing one is
+an error rather than a request to somewhere you did not intend.
 
 ## What is sent
 
@@ -118,12 +203,21 @@ confirms it. Deterministic tests are never replaced or rewritten by the AI.
 
 ## Adding a provider
 
-1. Subclass `AIProvider` (or `OpenAICompatibleProvider`) and implement
-   `_complete`.
-2. Add it to `PROVIDERS` in `webqa/providers/__init__.py`.
-3. Add its defaults to `PROVIDER_BASE_URLS` and `PROVIDER_DEFAULT_MODELS`.
+For anything speaking the OpenAI wire format:
 
-Nothing else changes.
+1. Subclass `OpenAICompatibleProvider` in `webqa/providers/openai.py`, setting
+   `name` (and `requires_api_key = False` if it needs no key, or
+   `extra_headers` if the host wants any).
+2. Add it to `PROVIDERS` in `webqa/providers/__init__.py`, and to
+   `ProviderName` in `webqa/config/models.py`.
+3. Add its defaults to `PROVIDER_BASE_URLS`, `PROVIDER_DEFAULT_MODELS` and
+   `_default_key_env`.
+4. Add a row to `CATALOGUE` in `tests/unit/test_providers.py`, which asserts
+   that the defaults documented above are the ones that actually resolve.
+
+A provider with a different URL or auth shape — as Azure has — gets its own
+module and overrides `_complete`. Nothing outside `webqa/providers/` changes
+either way.
 
 ## Cost control
 

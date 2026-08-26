@@ -43,13 +43,18 @@ variables to read credentials from — so it is safe to commit.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `provider` | `null` | `openai`, `anthropic`, `gemini`, `ollama`, or `null` for none. |
-| `model` | `null` | Model identifier for that provider. |
-| `api_key_env` | provider default | Environment variable holding the key. Defaults: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`. |
-| `base_url` | `null` | Override the API endpoint (self-hosted or Ollama). |
+| `provider` | `null` | One of `openai`, `azure`, `anthropic`, `gemini`, `nvidia`, `groq`, `mistral`, `deepseek`, `openrouter`, `together`, `xai`, `ollama`, `custom`, or `null` for none. |
+| `model` | provider default | Model identifier. For `azure` this is the **deployment name**. Required for `azure` and `custom`. |
+| `api_key_env` | provider default | Environment variable holding the key, e.g. `OPENAI_API_KEY`, `GROQ_API_KEY`, `AZURE_OPENAI_API_KEY`. `ollama` and `custom` need none. |
+| `base_url` | provider default | The API endpoint. Required for `azure` and `custom`, which have no default. |
+| `api_version` | `2024-10-21` | Azure OpenAI only: the mandatory `api-version` query parameter. Ignored elsewhere. |
 | `temperature` | `0.0` | Deterministic by default. |
 | `max_tokens` | `4096` | Response cap. |
 | `max_context_chars` | `60000` | Hard ceiling on context handed to the model. |
+| `timeout` | `300` | Seconds to wait for one completion. |
+
+Every provider's endpoint and default model are listed in
+[ai-providers.md](ai-providers.md).
 
 With `provider: null`, scanning and deterministic test generation still work.
 AI-assisted planning and diagnosis do not, and say so.

@@ -15,7 +15,22 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 BrowserName = Literal["chromium", "firefox", "webkit"]
-ProviderName = Literal["openai", "anthropic", "gemini", "nvidia", "ollama", "null"]
+ProviderName = Literal[
+    "openai",
+    "anthropic",
+    "gemini",
+    "nvidia",
+    "ollama",
+    "azure",
+    "groq",
+    "mistral",
+    "deepseek",
+    "openrouter",
+    "together",
+    "xai",
+    "custom",
+    "null",
+]
 
 
 class ProjectConfig(BaseModel):
@@ -89,6 +104,9 @@ class AIConfig(BaseModel):
     #: Seconds to wait for a single completion before giving up. Large hosted
     #: models can queue for minutes, so this is generous by default.
     timeout: int = 300
+    #: Azure OpenAI only: the ``api-version`` query parameter its REST API
+    #: requires. Ignored by every other provider.
+    api_version: str = "2024-10-21"
 
     def resolve_base_url(self) -> str | None:
         """The API endpoint, defaulting per provider when not configured."""
@@ -109,30 +127,64 @@ class AIConfig(BaseModel):
 
 
 def _default_key_env(provider: str) -> str | None:
+    """The environment variable a provider reads its key from by default.
+
+    ``ollama`` and ``custom`` are absent on purpose: a local server needs no
+    key, and a custom gateway must name its own variable via ``ai.api_key_env``
+    rather than have one guessed for it.
+    """
     return {
         "openai": "OPENAI_API_KEY",
         "anthropic": "ANTHROPIC_API_KEY",
         "gemini": "GEMINI_API_KEY",
         "nvidia": "NVIDIA_API_KEY",
+        "azure": "AZURE_OPENAI_API_KEY",
+        "groq": "GROQ_API_KEY",
+        "mistral": "MISTRAL_API_KEY",
+        "deepseek": "DEEPSEEK_API_KEY",
+        "openrouter": "OPENROUTER_API_KEY",
+        "together": "TOGETHER_API_KEY",
+        "xai": "XAI_API_KEY",
     }.get(provider)
 
 
-#: Default API endpoints. NVIDIA and Ollama both speak the OpenAI wire format.
+#: Default API endpoints. Everything but Anthropic and Gemini speaks the
+#: OpenAI wire format, so those entries all end in the same ``/v1`` shape.
+#:
+#: ``azure`` and ``custom`` are deliberately absent: an Azure resource endpoint
+#: and a private gateway are specific to the deployment, and guessing one would
+#: send a request somewhere the user never named.
 PROVIDER_BASE_URLS: dict[str, str] = {
     "openai": "https://api.openai.com/v1",
     "nvidia": "https://integrate.api.nvidia.com/v1",
     "ollama": "http://localhost:11434/v1",
     "anthropic": "https://api.anthropic.com/v1",
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
+    "groq": "https://api.groq.com/openai/v1",
+    "mistral": "https://api.mistral.ai/v1",
+    "deepseek": "https://api.deepseek.com/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+    "together": "https://api.together.xyz/v1",
+    "xai": "https://api.x.ai/v1",
 }
 
 #: A sensible starting model per provider, overridable via `ai.model`.
+#:
+#: ``azure`` has none because the model is named by *your* deployment, and
+#: ``custom`` has none because only the gateway knows what it serves. Both
+#: report a missing model rather than inventing one.
 PROVIDER_DEFAULT_MODELS: dict[str, str] = {
     "openai": "gpt-4o-mini",
     "nvidia": "meta/llama-3.1-8b-instruct",
     "ollama": "llama3.1",
     "anthropic": "claude-sonnet-4-5",
     "gemini": "gemini-2.0-flash",
+    "groq": "llama-3.3-70b-versatile",
+    "mistral": "mistral-small-latest",
+    "deepseek": "deepseek-chat",
+    "openrouter": "openai/gpt-4o-mini",
+    "together": "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    "xai": "grok-2-latest",
 }
 
 

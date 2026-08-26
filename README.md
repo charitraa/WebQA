@@ -156,7 +156,7 @@ artefacts out of your commits.
 | `--name` | Override the project name. |
 | `--frontend-url` | URL of the app under test. |
 | `--backend-url` | Backend API base URL. |
-| `--ai-provider` | `openai`, `anthropic`, `gemini` or `ollama`. |
+| `--ai-provider` | Any provider name from the [table below](#ai-providers). An unknown name is rejected with the list. |
 | `--force` | Overwrite an existing `config.yaml`. |
 
 ### `webqa scan`
@@ -529,14 +529,28 @@ additional tests and explains failures.
 |----------|---------------|-------------|
 | NVIDIA NIM | `nvidia` | `NVIDIA_API_KEY` |
 | OpenAI | `openai` | `OPENAI_API_KEY` |
+| Azure OpenAI | `azure` | `AZURE_OPENAI_API_KEY` |
 | Anthropic | `anthropic` | `ANTHROPIC_API_KEY` |
 | Google Gemini | `gemini` | `GEMINI_API_KEY` |
+| Groq | `groq` | `GROQ_API_KEY` |
+| Mistral | `mistral` | `MISTRAL_API_KEY` |
+| DeepSeek | `deepseek` | `DEEPSEEK_API_KEY` |
+| OpenRouter | `openrouter` | `OPENROUTER_API_KEY` |
+| Together AI | `together` | `TOGETHER_API_KEY` |
+| xAI (Grok) | `xai` | `XAI_API_KEY` |
 | Ollama (local) | `ollama` | none |
+| Any other OpenAI-compatible gateway | `custom` | whatever you name |
 
 ```bash
 export NVIDIA_API_KEY=nvapi-...
 webqa plan --ai
 ```
+
+Each provider's endpoint and starting model are already known, so naming the
+provider is usually the whole configuration. The two exceptions are `azure` and
+`custom`, which address a deployment you named: both require `base_url` and
+`model`, and neither has a default, because guessing one would send your
+application's structure to a host you never chose.
 
 WebQA never sends your repository to a model — it sends the structured
 analysis (about 3 KB for the demo app), redacted and capped. Every proposed

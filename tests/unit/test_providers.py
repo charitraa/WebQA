@@ -7,7 +7,7 @@ import pytest
 from pydantic import BaseModel
 
 from webqa.config.models import AIConfig
-from webqa.providers import available_providers, get_provider
+from webqa.providers import available_providers, get_provider, provider_requires_key
 from webqa.providers.base import (
     AIProvider,
     AIResponse,
@@ -227,3 +227,258 @@ def test_missing_key_raises_before_any_request(monkeypatch) -> None:
     monkeypatch.setattr(httpx, "post", explode)
     with pytest.raises(ProviderUnavailable):
         OpenAIProvider(AIConfig(provider="openai")).generate("hi")
+
+
+# -- the provider catalogue -----------------------------------------------
+
+#: provider -> (key env var, base URL, default model)
+CATALOGUE = {
+    "openai": ("OPENAI_API_KEY", "https://api.openai.com/v1", "gpt-4o-mini"),
+    "nvidia": (
+        "NVIDIA_API_KEY",
+        "https://integrate.api.nvidia.com/v1",
+        "meta/llama-3.1-8b-instruct",
+    ),
+    "groq": ("GROQ_API_KEY", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+    "mistral": ("MISTRAL_API_KEY", "https://api.mistral.ai/v1", "mistral-small-latest"),
+    "deepseek": ("DEEPSEEK_API_KEY", "https://api.deepseek.com/v1", "deepseek-chat"),
+    "openrouter": ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+    "together": (
+        "TOGETHER_API_KEY",
+        "https://api.together.xyz/v1",
+        "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    ),
+    "xai": ("XAI_API_KEY", "https://api.x.ai/v1", "grok-2-latest"),
+    "anthropic": ("ANTHROPIC_API_KEY", "https://api.anthropic.com/v1", "claude-sonnet-4-5"),
+    "gemini": (
+        "GEMINI_API_KEY",
+        "https://generativelanguage.googleapis.com/v1beta",
+        "gemini-2.0-flash",
+    ),
+    "ollama": (None, "http://localhost:11434/v1", "llama3.1"),
+}
+
+
+@pytest.mark.parametrize("provider_name", sorted(CATALOGUE))
+def test_documented_defaults(provider_name, monkeypatch) -> None:
+    """Every provider the docs list resolves the endpoint and model they claim."""
+    key_env, base_url, model = CATALOGUE[provider_name]
+    config = AIConfig(provider=provider_name)
+    assert config.resolve_base_url() == base_url
+    assert config.resolve_model() == model
+
+    if key_env is None:
+        return
+    monkeypatch.delenv(key_env, raising=False)
+    assert not get_provider(config).is_available()
+    monkeypatch.setenv(key_env, "a-test-key")
+    assert get_provider(config).is_available()
+
+
+@pytest.mark.parametrize("provider_name", ["azure", "custom"])
+def test_deployment_providers_guess_nothing(provider_name) -> None:
+    """Azure and a custom gateway have no defaults, on purpose.
+
+    Guessing either would send the analysis to a host the user never named.
+    """
+    config = AIConfig(provider=provider_name)
+    assert config.resolve_base_url() is None
+    assert config.resolve_model() is None
+
+
+def test_keyless_providers_are_reported_as_such() -> None:
+    assert provider_requires_key("openai")
+    assert provider_requires_key("azure")
+    assert not provider_requires_key("ollama")
+    assert not provider_requires_key("custom")
+
+
+def test_every_provider_has_a_distinct_name() -> None:
+    names = [get_provider(AIConfig(provider=n)).name for n in available_providers()]
+    assert len(names) == len(set(names))
+
+
+# -- Groq / OpenRouter / custom -------------------------------------------
+
+
+def test_openrouter_identifies_itself(monkeypatch) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "or-key")
+    captured: dict = {}
+
+    monkeypatch.setattr(httpx, "post", _recording_post(captured))
+    get_provider(AIConfig(provider="openrouter")).generate("hi")
+
+    assert captured["url"] == "https://openrouter.ai/api/v1/chat/completions"
+    assert captured["headers"]["X-Title"] == "WebQA"
+    assert captured["headers"]["Authorization"] == "Bearer or-key"
+
+
+def test_groq_uses_its_own_endpoint(monkeypatch) -> None:
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-key")
+    captured: dict = {}
+    monkeypatch.setattr(httpx, "post", _recording_post(captured))
+    get_provider(AIConfig(provider="groq")).generate("hi")
+
+    assert captured["url"] == "https://api.groq.com/openai/v1/chat/completions"
+    assert captured["json"]["model"] == "llama-3.3-70b-versatile"
+
+
+def test_custom_provider_needs_no_key_but_does_need_an_endpoint(monkeypatch) -> None:
+    def explode(*args, **kwargs):
+        raise AssertionError("no request should be attempted without an endpoint")
+
+    monkeypatch.setattr(httpx, "post", explode)
+    provider = get_provider(AIConfig(provider="custom"))
+    assert provider.is_available()
+    with pytest.raises(ProviderError, match="base_url"):
+        provider.generate("hi")
+
+
+def test_custom_provider_needs_a_model(monkeypatch) -> None:
+    def explode(*args, **kwargs):
+        raise AssertionError("no request should be attempted without a model")
+
+    monkeypatch.setattr(httpx, "post", explode)
+    config = AIConfig(provider="custom", base_url="http://localhost:8080/v1")
+    with pytest.raises(ProviderError, match="model"):
+        get_provider(config).generate("hi")
+
+
+def test_custom_provider_reaches_a_local_gateway(monkeypatch) -> None:
+    captured: dict = {}
+    monkeypatch.setattr(httpx, "post", _recording_post(captured))
+    config = AIConfig(
+        provider="custom", base_url="http://localhost:8080/v1/", model="my-model"
+    )
+    response = get_provider(config).generate("hi")
+
+    assert captured["url"] == "http://localhost:8080/v1/chat/completions"
+    assert "Authorization" not in captured["headers"]
+    assert response.provider == "custom"
+
+
+def test_custom_provider_uses_the_key_env_it_was_given(monkeypatch) -> None:
+    monkeypatch.setenv("MY_GATEWAY_TOKEN", "gateway-secret")
+    captured: dict = {}
+    monkeypatch.setattr(httpx, "post", _recording_post(captured))
+    config = AIConfig(
+        provider="custom",
+        base_url="http://localhost:8080/v1",
+        model="my-model",
+        api_key_env="MY_GATEWAY_TOKEN",
+    )
+    get_provider(config).generate("hi")
+    assert captured["headers"]["Authorization"] == "Bearer gateway-secret"
+
+
+# -- Azure ----------------------------------------------------------------
+
+
+def test_azure_addresses_a_deployment(monkeypatch) -> None:
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "azure-key")
+    captured: dict = {}
+    monkeypatch.setattr(httpx, "post", _recording_post(captured))
+
+    config = AIConfig(
+        provider="azure",
+        base_url="https://my-resource.openai.azure.com",
+        model="my-gpt-4o-deployment",
+        api_version="2024-10-21",
+    )
+    response = get_provider(config).generate("hi", system="be terse")
+
+    assert captured["url"] == (
+        "https://my-resource.openai.azure.com/openai/deployments/"
+        "my-gpt-4o-deployment/chat/completions?api-version=2024-10-21"
+    )
+    # Azure keys go in their own header, never as a bearer token.
+    assert captured["headers"]["api-key"] == "azure-key"
+    assert "Authorization" not in captured["headers"]
+    # The deployment names the model, so the body must not repeat it.
+    assert "model" not in captured["json"]
+    assert captured["json"]["messages"][0] == {"role": "system", "content": "be terse"}
+    assert response.provider == "azure"
+
+
+def test_azure_without_an_endpoint_says_so(monkeypatch) -> None:
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "azure-key")
+
+    def explode(*args, **kwargs):
+        raise AssertionError("no request should be attempted without an endpoint")
+
+    monkeypatch.setattr(httpx, "post", explode)
+    with pytest.raises(ProviderError, match="base_url"):
+        get_provider(AIConfig(provider="azure", model="dep")).generate("hi")
+
+
+def test_azure_without_a_deployment_says_so(monkeypatch) -> None:
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "azure-key")
+
+    def explode(*args, **kwargs):
+        raise AssertionError("no request should be attempted without a deployment")
+
+    monkeypatch.setattr(httpx, "post", explode)
+    config = AIConfig(provider="azure", base_url="https://my-resource.openai.azure.com")
+    with pytest.raises(ProviderError, match="deployment"):
+        get_provider(config).generate("hi")
+
+
+def test_azure_404_blames_the_deployment_not_the_network(monkeypatch) -> None:
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "azure-key")
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        return httpx.Response(404, json={}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    config = AIConfig(
+        provider="azure", base_url="https://r.openai.azure.com", model="missing-dep"
+    )
+    with pytest.raises(ProviderError, match="missing-dep"):
+        get_provider(config).generate("hi")
+
+
+def test_azure_content_filter_is_reported_as_a_refusal(monkeypatch) -> None:
+    """Azure returns 200 with no choices when a filter blocks the prompt."""
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "azure-key")
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        return httpx.Response(
+            200,
+            json={"choices": [], "prompt_filter_results": [{"content_filter_results": {}}]},
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    config = AIConfig(provider="azure", base_url="https://r.openai.azure.com", model="dep")
+    with pytest.raises(ProviderError, match="content filter"):
+        get_provider(config).generate("hi")
+
+
+def test_azure_missing_key_raises_before_any_request(monkeypatch) -> None:
+    monkeypatch.delenv("AZURE_OPENAI_API_KEY", raising=False)
+
+    def explode(*args, **kwargs):
+        raise AssertionError("no request should be attempted without a key")
+
+    monkeypatch.setattr(httpx, "post", explode)
+    config = AIConfig(provider="azure", base_url="https://r.openai.azure.com", model="dep")
+    with pytest.raises(ProviderUnavailable):
+        get_provider(config).generate("hi")
+
+
+def _recording_post(captured: dict):
+    """An ``httpx.post`` stand-in that records the call and returns a valid reply."""
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured.update(url=url, headers=headers, json=json)
+        return httpx.Response(
+            200,
+            json={
+                "model": "test-model",
+                "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+            },
+            request=httpx.Request("POST", url),
+        )
+
+    return fake_post
