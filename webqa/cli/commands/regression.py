@@ -8,6 +8,7 @@ from rich.table import Table
 from webqa.cli.context import require_config
 from webqa.cli.run_support import (
     apply_browser_flags,
+    ask_for_credentials,
     confirm_target,
     ensure_reachable,
     execute,
@@ -74,6 +75,10 @@ def regression_command(
     ),
     headed: bool = typer.Option(False, "--headed", help="Show the browser window."),
     headless: bool = typer.Option(False, "--headless", help="Hide the browser window."),
+    engine: str = typer.Option(
+        None, "--engine", help="playwright, or selenium to use your installed browser."
+    ),
+    browser: str = typer.Option(None, "--browser", help="chrome, firefox or webkit."),
     limit: int = typer.Option(None, "--limit", "-n", help="Run at most this many tests."),
     seed: int = typer.Option(None, "--seed", help="Test-data seed, to replay a run."),
     strict: bool = typer.Option(
@@ -89,7 +94,7 @@ def regression_command(
         banner("Regression suite")
 
     plan = require_plan(config)
-    apply_browser_flags(config, headed, headless)
+    apply_browser_flags(config, headed, headless, engine, browser)
 
     # Preconditions in order of specificity: there is no point asking for a
     # URL when there is nothing to compare against or nothing to run.
@@ -140,6 +145,8 @@ def regression_command(
         )
         confirm_target(target, config, selected, yes)
     ensure_reachable(target)
+    if not json_output:
+        ask_for_credentials(config, selected)
 
     summary = execute(config, target, selected, plan, seed, quiet=json_output)
     collection, _changes, recorded = record(config, summary)

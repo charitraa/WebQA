@@ -361,14 +361,41 @@ class JsxTag:
         return bool(self.name) and (self.name[0].isupper() or "." in self.name)
 
     def text_content(self) -> str:
-        """Concatenated ``jsx_text`` of the element, whitespace-collapsed."""
+        """Concatenated ``jsx_text`` of the element, whitespace-collapsed.
+
+        When both sides of a conditional hold text, only one is ever on screen,
+        so only the idle one is read: the else branch, or the first branch when
+        the condition is negated.
+        """
         if self.parsed is None:
             return ""
-        chunks = [
-            self.parsed.text(child)
-            for child in iter_nodes(self.node, {"jsx_text"})
-        ]
+        chunks: list[str] = []
+        stack = [self.node]
+        while stack:
+            current = stack.pop()
+            if current.type == "jsx_text":
+                chunks.append(self.parsed.text(current))
+                continue
+            children = list(current.children)
+            if current.type == "ternary_expression":
+                busy = _busy_branch(current, self.parsed)
+                children = [child for child in children if child != busy]
+            stack.extend(reversed(children))
         return re.sub(r"\s+", " ", " ".join(chunks)).strip()
+
+
+def _busy_branch(ternary: Node, parsed: ParsedFile) -> Node | None:
+    """The branch of a conditional that does not show while nothing is happening."""
+    shown = ternary.child_by_field_name("consequence")
+    otherwise = ternary.child_by_field_name("alternative")
+    if shown is None or otherwise is None:
+        return None
+    for branch in (shown, otherwise):
+        texts = (parsed.text(node).strip() for node in iter_nodes(branch, {"jsx_text"}))
+        if not any(texts):
+            return None
+    condition = parsed.text(ternary.child_by_field_name("condition")).strip()
+    return otherwise if condition.startswith("!") else shown
 
 
 def jsx_tag_name(element: Node, parsed: ParsedFile) -> str:

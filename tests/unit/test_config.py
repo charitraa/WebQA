@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
 from webqa.config.loader import (
     ConfigError,
@@ -103,3 +104,10 @@ def test_database_url_can_be_overridden(tmp_path: Path, monkeypatch) -> None:
     assert config.database_url().startswith("sqlite+pysqlite:///")
     monkeypatch.setenv("WEBQA_DATABASE_URL", "postgresql://localhost/webqa")
     assert config.database_url() == "postgresql://localhost/webqa"
+
+
+def test_engine_defaults_to_playwright_and_rejects_unknown_ones() -> None:
+    assert BrowserConfig().engine == "playwright"
+    assert BrowserConfig(engine="selenium").engine == "selenium"
+    with pytest.raises(ValidationError):
+        BrowserConfig(engine="cypress")

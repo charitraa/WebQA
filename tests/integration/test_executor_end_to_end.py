@@ -40,12 +40,12 @@ def make_test(steps, expected, **overrides) -> TestCase:
 
 
 @pytest.fixture
-def executor(browser_config, fixture_app, playwright_available, monkeypatch):
+def executor(engine_config, fixture_app, monkeypatch):
     monkeypatch.setenv("WEBQA_TEST_EMAIL", "test@example.com")
     monkeypatch.setenv("WEBQA_TEST_PASSWORD", "pw-correct")
-    browser_config.auth.test_user.email_env = "WEBQA_TEST_EMAIL"
-    browser_config.auth.test_user.password_env = "WEBQA_TEST_PASSWORD"
-    return TestExecutor(browser_config, base_url=fixture_app, seed=4242)
+    engine_config.auth.test_user.email_env = "WEBQA_TEST_EMAIL"
+    engine_config.auth.test_user.password_env = "WEBQA_TEST_PASSWORD"
+    return TestExecutor(engine_config, base_url=fixture_app, seed=4242)
 
 
 LOGIN_STEPS = [

@@ -148,3 +148,35 @@ def playwright_available() -> bool:
     except Exception as exc:  # noqa: BLE001
         pytest.skip(f"chromium is not available: {exc}")
     return True
+
+
+@pytest.fixture(scope="session")
+def launchable():
+    """Whether an engine can start here, checked once per engine."""
+    from webqa.browser.manager import BrowserUnavailable, create_manager
+
+    known: dict[tuple[str, str], str | None] = {}
+
+    def check(config: WebQAConfig) -> str | None:
+        key = (config.browser.engine, config.browser.browser)
+        if key not in known:
+            try:
+                with create_manager(config):
+                    known[key] = None
+            except BrowserUnavailable as exc:
+                known[key] = str(exc)
+        return known[key]
+
+    return check
+
+
+@pytest.fixture(params=["playwright-chromium", "selenium-chromium", "selenium-firefox"])
+def engine_config(request, browser_config, launchable) -> WebQAConfig:
+    """The same test, run on every engine: their verdicts must agree."""
+    engine, browser = request.param.split("-")
+    browser_config.browser.engine = engine
+    browser_config.browser.browser = browser
+    problem = launchable(browser_config)
+    if problem:
+        pytest.skip(problem)
+    return browser_config

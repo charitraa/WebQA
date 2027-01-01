@@ -807,7 +807,9 @@ class TestGenerator:
                     "a generated fixture file."
                 )
 
-        tests += self._read_tests()
+        read_tests = self._read_tests()
+        tests += read_tests
+        tests += self._signed_in_page_tests({t.name for t in read_tests})
         tests += self._delete_tests()
         return tests
 
@@ -863,6 +865,66 @@ class TestGenerator:
                     confidence=Confidence.CONFIRMED,
                     requires_credentials=needs_auth,
                     tags=["crud", "read"],
+                )
+            )
+        return tests
+
+    def _signed_in_page_tests(self, covered: set[str]) -> list[TestCase]:
+        """Open each protected page as a signed-in user.
+
+        For pages whose requests could not be traced in the source. Nothing is
+        submitted, so these are safe against real data.
+        """
+        if not self._route_for_flow("login"):
+            return []
+        tests: list[TestCase] = []
+        for route in self.analysis.routes:
+            if not route.is_protected or route.path.endswith("*") or ":" in route.path:
+                continue
+            if f"Load {route.path}" in covered:
+                continue
+            tests.append(
+                TestCase(
+                    id=self._next_id(),
+                    name=f"Open {route.path} signed in",
+                    category=TestCategory.FUNCTIONAL,
+                    priority=Priority.HIGH,
+                    description=f"A signed-in user can open {route.path} and its data loads.",
+                    preconditions=[Precondition(kind="authenticated", account="test_user")],
+                    steps=[
+                        TestStep(
+                            action=ActionType.LOGIN_AS, target="test_user", description="Sign in"
+                        ),
+                        TestStep(
+                            action=ActionType.NAVIGATE,
+                            target=route.path,
+                            description=f"Open {route.path}",
+                        ),
+                        TestStep(
+                            action=ActionType.WAIT, timeout_ms=2000, description="Let data load"
+                        ),
+                    ],
+                    expected=[
+                        Expectation(
+                            kind=ExpectationKind.URL_MATCHES,
+                            target=route.path,
+                            description=f"The browser stays on {route.path}",
+                        ),
+                        Expectation(
+                            kind=ExpectationKind.NO_FAILED_REQUESTS,
+                            description="Every request the page makes succeeds",
+                        ),
+                        Expectation(
+                            kind=ExpectationKind.NO_CONSOLE_ERRORS,
+                            description="The page logs no console errors",
+                            soft=True,
+                        ),
+                    ],
+                    source_refs=[route.source],
+                    rationale=f"{route.path} needs a session, so it is opened with one.",
+                    confidence=Confidence.CONFIRMED,
+                    requires_credentials=True,
+                    tags=["read", "signed-in"],
                 )
             )
         return tests
@@ -954,6 +1016,13 @@ class TestGenerator:
         for form in self.analysis.forms:
             route = form.routes[0] if form.routes else None
             if route is None:
+                continue
+            if _mixes_page_controls(form):
+                self._note(
+                    f"{form.component or route} ({form.source}) mixes a search box with other "
+                    "inputs and has no <form>, so which fields belong together is unknown. "
+                    "No validation test was generated."
+                )
                 continue
             label = form.submit_label or form.component or route
             # A sign-in form checks credentials, not password strength.
@@ -1497,6 +1566,14 @@ def selector_for_element(element: InteractiveElement) -> SelectorHint:
         name=element.label,
         text=element.label,
         test_id=element.test_id,
+    )
+
+
+def _mixes_page_controls(form: Form) -> bool:
+    """Whether a <form>-less group of inputs is a whole page rather than a form."""
+    return form.declaration == "input-cluster" and any(
+        "search" in f"{f.name or ''} {f.label or ''} {f.placeholder or ''}".lower()
+        for f in form.fields
     )
 
 

@@ -183,6 +183,17 @@ class NetworkRecorder:
         except Exception as exc:  # noqa: BLE001
             log.debug("failed to record a request failure: %s", exc)
 
+    def attach_body(self, request, data_type: str, text: str | None) -> None:
+        """Add a body that arrived after its exchange was recorded.
+
+        Selenium's protocol delivers bodies separately from the events that
+        announce them. A body whose record was since cleared is dropped.
+        """
+        record = self._by_request.get(id(request))
+        if record is None or not text:
+            return
+        setattr(record, f"{data_type}_body", _cap(redact_body(text, self.secret_values)))
+
     def _settle_minor(self, request, failed: bool) -> None:
         """Promote a minor resource into the record only when it failed."""
         record = self._pending_minor.pop(id(request), None)

@@ -40,8 +40,11 @@ webqa/
 │   ├── dependencies.py the UI → handler → API → endpoint graph
 │   ├── models.py       typed analysis results
 │   └── project.py      scan orchestration
-├── browser/        the hands: one Playwright call per action
+├── browser/        the hands: one browser call per action
 │   ├── manager.py      process, context, page and per-test trace chunks
+│   ├── selenium_manager.py  the same contract, on an installed browser
+│   ├── selenium_page.py     Selenium behind the page interface used here
+│   ├── bidi.py         network and console events for the Selenium engine
 │   ├── actions.py      the complete action vocabulary; nothing executes code
 │   ├── dom.py          compact page inventory and selector resolution
 │   ├── network.py      request/response capture, redacted at capture time

@@ -184,8 +184,10 @@ def _check_no_failed_requests(expectation, observation) -> tuple[bool, str]:
     failures = [
         r
         for r in observation.network
-        if r.failed or (r.status is not None and r.status >= 400)
+        if (r.failed and "ABORTED" not in (r.failure_text or ""))
+        or (r.status is not None and r.status >= 400)
     ]
+    # Leaving a page cancels what it was still loading. That is not a failure.
     if not failures:
         return True, "no failed requests"
     return False, "; ".join(r.describe() for r in failures[:3])

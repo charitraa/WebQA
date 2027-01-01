@@ -9,12 +9,16 @@ run does, or history would depend on which command produced it.
 
 from __future__ import annotations
 
+import os
+import sys
 from urllib.parse import urlsplit
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from webqa.analyzer.project import load_analysis
+from webqa.browser.manager import BrowserUnavailable
 from webqa.config.models import WebQAConfig
 from webqa.reports import bugs as bug_reports
 from webqa.reports.models import BugCollection
@@ -53,11 +57,62 @@ def require_plan(config: WebQAConfig) -> TestPlan:
     return plan
 
 
-def apply_browser_flags(config: WebQAConfig, headed: bool, headless: bool) -> None:
+def apply_browser_flags(
+    config: WebQAConfig,
+    headed: bool,
+    headless: bool,
+    engine: str | None = None,
+    browser: str | None = None,
+) -> None:
+    """Let command-line flags override the configured browser for this run."""
+    browser = "chromium" if browser == "chrome" else browser
+    for key, value, allowed in (
+        ("engine", engine, ("playwright", "selenium")),
+        ("browser", browser, ("chromium", "firefox", "webkit")),
+    ):
+        if value is None:
+            continue
+        if value not in allowed:
+            console.print(
+                f"[webqa.error]Unknown {key} '{value}'.[/webqa.error] "
+                f"Choose from: {', '.join(allowed)}."
+            )
+            raise typer.Exit(code=2)
+        setattr(config.browser, key, value)
     if headed:
         config.browser.headless = False
     if headless:
         config.browser.headless = True
+
+
+def ask_for_credentials(config: WebQAConfig, tests: list[TestCase]) -> None:
+    """Ask for a test login when the selected tests need one and none is set.
+
+    The answers live in this process only; nothing is written to disk.
+    """
+    account = config.auth.test_user
+    needing = sum(1 for test in tests if test.requires_credentials)
+    if not needing or account.resolve().get("password"):
+        return
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return
+
+    console.print()
+    console.print(
+        f"[bold]{needing} test(s) need to sign in.[/bold] Use a test account. "
+        "The login is used for this run only and is not saved."
+    )
+    login = typer.prompt("Email or username (Enter to skip)", default="", show_default=False)
+    if not login.strip():
+        console.print("[webqa.dim]Skipping the tests that need a login.[/webqa.dim]")
+        return
+    password = typer.prompt("Password", hide_input=True)
+    account.email_env = account.email_env or "WEBQA_TEST_EMAIL"
+    account.password_env = account.password_env or "WEBQA_TEST_PASSWORD"
+    os.environ[account.email_env] = login.strip()
+    os.environ[account.password_env] = password
+    if account.username_env:
+        os.environ[account.username_env] = login.strip()
 
 
 def ensure_reachable(target: str) -> None:
@@ -91,7 +146,11 @@ def execute(
         seed=seed,
         analysis=analysis,
     )
-    summary = executor.run(tests, plan=plan)
+    try:
+        summary = executor.run(tests, plan=plan)
+    except BrowserUnavailable as exc:
+        console.print(f"[webqa.error]{escape(str(exc))}[/webqa.error]")
+        raise typer.Exit(code=2) from exc
     save_run(summary, last_run_path(config))
     return summary
 
@@ -195,6 +254,10 @@ class Reporter:
             )
         elif kind == "step":
             self._print_step(payload)
+        elif kind == "remote_api":
+            warn(
+                f"The app is using a remote backend: {payload}. Tests act on its real data."
+            )
         elif kind == "test_end":
             self._print_test_end(payload)
 
@@ -372,8 +435,10 @@ def print_summary(summary: RunSummary) -> None:
         if len(bundles) > 8:
             console.print(f"  [webqa.dim]... and {len(bundles) - 8} more[/webqa.dim]")
         console.print(
-            "[webqa.dim]Each holds the screenshot, DOM, console log, network record "
-            "and trace for that failure.[/webqa.dim]"
+            "[webqa.dim]Each holds what was captured for that failure: screenshot, DOM, "
+            "console log and network record"
+            + (", plus a trace" if any(r.trace for r in summary.results) else "")
+            + ".[/webqa.dim]"
         )
     elif summary.failed or summary.errored:
         console.print()

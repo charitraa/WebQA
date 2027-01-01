@@ -23,11 +23,12 @@ variables to read credentials from — so it is safe to commit.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `browser` | `chromium` | `chromium`, `firefox` or `webkit`. |
+| `engine` | `playwright` | `playwright` runs its own browser builds. `selenium` drives the Chrome or Firefox installed on your machine. See [Engines](browser-testing.md#engines). |
+| `browser` | `chromium` | `chromium`, `firefox` or `webkit`. With Selenium, `chromium` means your installed Chrome, and `webkit` is not supported. |
 | `headless` | `false` | Run without a visible window. |
 | `slow_mo` | `0` | Milliseconds to pause between actions; useful when watching a run. |
 | `viewport_width` / `viewport_height` | `1280` / `800` | Browser viewport. |
-| `trace` | `retain-on-failure` | `off`, `on`, or `retain-on-failure`. A retained trace opens with `playwright show-trace`. |
+| `trace` | `retain-on-failure` | `off`, `on`, or `retain-on-failure`. A retained trace opens with `playwright show-trace`. Playwright engine only. |
 | `screenshot` | `retain-on-failure` | Same three settings. `retain-on-failure` keeps a test's final screenshot only when it did not pass; a screenshot an explicit `screenshot` step asked for is always kept. |
 | `full_page_screenshots` | `true` | Capture the whole scrollable page rather than just the viewport. |
 

@@ -240,7 +240,7 @@ def _build_field(
     base = tag.name.rsplit(".", 1)[-1]
     element_kind = tag.name if tag.name in NATIVE_INPUT_TAGS else "custom"
 
-    input_type = tag.attr_value("type")
+    input_type = tag.attr_value("type") or _toggled_type(tag, parsed)
     if input_type is None:
         if tag.name == "textarea" or base in {"TextArea", "Textarea"}:
             input_type = "textarea"
@@ -289,6 +289,17 @@ def _build_field(
         validation=validation,
         source=parsed.ref(tag.node, symbol=name or element_id),
     )
+
+
+def _toggled_type(tag: JsxTag, parsed: ParsedFile) -> str | None:
+    """``type={show ? "text" : "password"}`` is a password field with a reveal button."""
+    attribute = tag.attr("type")
+    if attribute is None or attribute.value_node is None:
+        return None
+    for node in iter_nodes(attribute.value_node, {"string"}):
+        if parsed.text(node).strip("\"'`") == "password":
+            return "password"
+    return None
 
 
 def _int_attr(tag: JsxTag, name: str) -> int | None:

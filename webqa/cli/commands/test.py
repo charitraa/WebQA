@@ -7,6 +7,7 @@ import typer
 from webqa.cli.context import require_config
 from webqa.cli.run_support import (
     apply_browser_flags,
+    ask_for_credentials,
     confirm_target,
     ensure_reachable,
     execute,
@@ -36,6 +37,10 @@ def test_command(
     category: str = typer.Option(None, "--category", "-c", help="Only run this category."),
     headed: bool = typer.Option(False, "--headed", help="Show the browser window."),
     headless: bool = typer.Option(False, "--headless", help="Hide the browser window."),
+    engine: str = typer.Option(
+        None, "--engine", help="playwright, or selenium to use your installed browser."
+    ),
+    browser: str = typer.Option(None, "--browser", help="chrome, firefox or webkit."),
     limit: int = typer.Option(None, "--limit", "-n", help="Run at most this many tests."),
     seed: int = typer.Option(
         None, "--seed", help="Test-data seed. Omit for a fresh run; pass one to replay."
@@ -51,7 +56,7 @@ def test_command(
 
     plan = require_plan(config)
     target = resolve_target(url, config)
-    apply_browser_flags(config, headed, headless)
+    apply_browser_flags(config, headed, headless, engine, browser)
 
     selected = _select_tests(plan, test_id, category, run_all, limit)
     if not selected:
@@ -61,6 +66,8 @@ def test_command(
     if not json_output:
         confirm_target(target, config, selected, yes)
     ensure_reachable(target)
+    if not json_output:
+        ask_for_credentials(config, selected)
 
     summary = execute(config, target, selected, plan, seed, quiet=json_output)
     collection, changes, recorded = record(config, summary)

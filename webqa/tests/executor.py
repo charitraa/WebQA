@@ -20,15 +20,21 @@ from urllib.parse import urlsplit
 from webqa.analyzer.models import GitInfo, ProjectAnalysis
 from webqa.browser import screenshots
 from webqa.browser.actions import ActionContext, ActionExecutor
-from webqa.browser.manager import BrowserManager
+from webqa.browser.manager import BrowserManager, create_manager
 from webqa.browser.observer import Observation, observe
 from webqa.browser.screenshots import Screenshot
 from webqa.config.models import WebQAConfig
 from webqa.debugger.evidence import write_bundle
 from webqa.debugger.root_cause import RootCauseAnalyzer
-from webqa.tests.assertions import evaluate_all
+from webqa.tests.assertions import evaluate, evaluate_all
 from webqa.tests.data import TestDataProvider
-from webqa.tests.models import ActionType, TestCase, TestPlan, TestStep
+from webqa.tests.models import (
+    ActionType,
+    ExpectationKind,
+    TestCase,
+    TestPlan,
+    TestStep,
+)
 from webqa.tests.results import (
     ConsoleSummary,
     NetworkSummary,
@@ -41,6 +47,10 @@ from webqa.util.logging import get_logger
 from webqa.util.paths import relative_to_root, safe_slug
 
 log = get_logger("executor")
+
+#: How long a redirect may take. Query libraries commonly retry a refused
+#: request three times with growing delays, which alone is seven seconds.
+REDIRECT_SECONDS = 15.0
 
 
 def _new_run_id() -> str:
@@ -110,6 +120,10 @@ class TestExecutor:
         self.manager: BrowserManager | None = None
         #: Login procedure per account, discovered from the plan.
         self._login_steps: dict[str, list[TestStep]] = {}
+        #: Why signing in failed, per account. Retrying a refused login for
+        #: every test would be slow, and can lock the account.
+        self._login_failures: dict[str, str] = {}
+        self._remote_hosts: set[str] = set()
 
     def _data_provider_for(self, test_id: str) -> TestDataProvider:
         """A provider seeded per test.
@@ -146,12 +160,13 @@ class TestExecutor:
             summary.duration_ms = round((time.monotonic() - started) * 1000, 1)
             return summary
 
-        manager = BrowserManager(
+        manager = create_manager(
             self.config, self.secret_values, trace_dir=self.config.traces_dir
         )
         self.manager = manager
         try:
             info = manager.start()
+            summary.browser = info.browser_name
             self.on_event(
                 "browser_launched",
                 f"{info.browser_name} {info.version} (headless={info.headless})",
@@ -325,7 +340,10 @@ class TestExecutor:
         if not halted:
             executor.settle(timeout_ms=1_000)
 
+            self._await_location(manager, test)
+
         observation = self._observe(manager, capture_dir)
+        self._warn_about_remote_api(observation)
         result.final_url = observation.url
         result.storage_keys = sorted(observation.storage_keys())
         result.cookies = list(observation.cookies)
@@ -349,6 +367,42 @@ class TestExecutor:
 
         result.duration_ms = round((time.monotonic() - started) * 1000, 1)
         return result
+
+    def _await_location(self, manager: BrowserManager, test: TestCase) -> None:
+        """Give a redirect time to happen before judging where the browser is.
+
+        A route guard often asks the server who the visitor is, and retries
+        before giving up. Judging it mid-check would report a working guard as
+        broken. A browser already in the right place does not wait at all.
+        """
+        wanted = [
+            e
+            for e in test.expected
+            if not e.soft
+            and e.kind in {ExpectationKind.URL_MATCHES, ExpectationKind.URL_NOT_MATCHES}
+        ]
+        deadline = time.monotonic() + REDIRECT_SECONDS
+        while wanted and time.monotonic() < deadline:
+            url = manager.page.url
+            here = Observation(url=url, path=urlsplit(url).path)
+            if all(evaluate(e, here).passed for e in wanted):
+                return
+            manager.page.wait_for_timeout(250)
+
+    def _warn_about_remote_api(self, observation: Observation) -> None:
+        """Say so, once, when a local frontend is talking to a remote backend."""
+        for record in observation.network:
+            host = urlsplit(record.url).hostname or ""
+            prefixes = tuple(self.config.application.api_prefixes)
+            if (
+                record.is_api
+                and prefixes
+                and record.path.startswith(prefixes)
+                and host not in self.config.security.allowed_hosts
+                and host not in self._remote_hosts
+            ):
+                self._remote_hosts.add(host)
+                self.on_event("remote_api", host)
 
     def _reset_between_tests(self, executor: ActionExecutor) -> None:
         """Return the browser to a known state before a test's own steps."""
@@ -457,6 +511,8 @@ class TestExecutor:
 
         def login(account: str) -> str:
             assert self.manager is not None
+            if account in self._login_failures:
+                raise RuntimeError(self._login_failures[account])
             steps = self._login_steps.get(account) or self._login_steps.get("test_user")
             if not steps:
                 raise RuntimeError(
@@ -491,10 +547,54 @@ class TestExecutor:
                     raise RuntimeError(
                         f"login step '{step.describe()}' failed: {outcome.error}"
                     )
+            problem = self._login_problem(steps)
+            if problem:
+                self._login_failures[account] = problem
+                raise RuntimeError(problem)
             self.manager.page.wait_for_timeout(500)
             return f"signed in as {account}"
 
         return login
+
+    def _login_problem(self, steps: list[TestStep]) -> str | None:
+        """Why the browser is not signed in, or ``None`` when it is.
+
+        Signed in means the browser left the login page, or stayed at the same
+        address with the password field gone. The field also disappears while a
+        page reloads, so that has to last.
+        """
+        assert self.manager is not None
+        manager = self.manager
+        opened = next((s.target for s in steps if s.action is ActionType.NAVIGATE), None)
+        login_path = urlsplit(opened or "/").path.rstrip("/")
+        gone_since: float | None = None
+        deadline = time.monotonic() + REDIRECT_SECONDS
+        while time.monotonic() < deadline:
+            if urlsplit(manager.page.url).path.rstrip("/") != login_path:
+                return None
+            try:
+                fields = manager.page.locator('input[type="password"]').count()
+            except Exception:  # noqa: BLE001 - the page is navigating
+                fields = 1
+            if fields:
+                gone_since = None
+            elif gone_since is None:
+                gone_since = time.monotonic()
+            elif time.monotonic() - gone_since > 2:
+                return None
+            manager.page.wait_for_timeout(250)
+
+        blocked = any(
+            "CORS" in e.text or "Cross-Origin" in e.text for e in manager.console.entries
+        )
+        sent = [r.describe() for r in manager.network.records if r.method == "POST"]
+        reason = f"sign-in did not work: still on {login_path or '/'}"
+        if sent:
+            reason += f" ({sent[-1]})"
+        if blocked:
+            origin = "{0.scheme}://{0.netloc}".format(urlsplit(self.base_url))
+            return f"{reason}. The backend does not allow requests from {origin} (CORS)"
+        return f"{reason}. Check the email or username and the password"
 
 
 # -- helpers --------------------------------------------------------------

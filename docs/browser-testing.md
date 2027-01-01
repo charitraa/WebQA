@@ -24,6 +24,40 @@ webqa test --seed 4242           # replay a previous run exactly
 
 Exit code is `1` when anything failed or errored, so CI can gate on it.
 
+## Engines
+
+The same plan runs on either engine, and is judged by the same expectations.
+
+```bash
+webqa test --engine selenium                     # your installed Chrome
+webqa test --engine selenium --browser firefox   # your installed Firefox
+webqa test --engine selenium --headed            # watch it click and type
+```
+
+To make it permanent, set it in `.webqa/config.yaml`. `slow_mo` pauses before
+each action, which makes a visible run easy to follow:
+
+```yaml
+browser:
+  engine: selenium
+  browser: chromium   # or firefox
+  headless: false
+  slow_mo: 400
+```
+
+| | `playwright` (default) | `selenium` |
+|---|---|---|
+| Browser | Playwright's own builds | The Chrome or Firefox you have installed |
+| Setup | `playwright install chromium` | None. The driver is downloaded on the first run. |
+| Typing | Sets the field's value | Sends real keystrokes, so `maxlength` applies |
+| Trace file | Yes | No |
+| WebKit | Yes | No |
+
+Selenium starts a clean temporary profile: your own bookmarks, logins and
+extensions are not used. Network and console evidence comes from WebDriver
+BiDi, so the browser must be a recent version. WebQA refuses to run without
+that evidence rather than judging a test it cannot observe.
+
 ## Outcomes
 
 | Outcome | Meaning |
@@ -43,7 +77,7 @@ login is worth seeing; it is not a reason to call the login test broken.
 
 ## Actions
 
-Each action maps to exactly one Playwright operation. This is the whole
+Each action maps to exactly one browser operation. This is the whole
 vocabulary — there is no action that runs code, and anything outside this list
 is refused before it reaches the browser:
 

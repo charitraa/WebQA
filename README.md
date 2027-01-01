@@ -3,12 +3,12 @@
 **AI-powered autonomous web application testing.**
 
 WebQA reads your application's source code, works out what it actually does,
-generates a test plan from that understanding, drives a real Chromium browser
-through those tests, and explains every failure with evidence tied back to the
+generates a test plan from that understanding, drives a real browser through
+those tests with Playwright or Selenium, and explains every failure with evidence tied back to the
 line of code responsible.
 
 ```
-AI       = reasoning          Playwright = browser execution
+AI       = reasoning          Playwright / Selenium = browser execution
 AST      = source understanding   SQLite  = memory
 Git      = history            Reports    = evidence
 ```
@@ -31,7 +31,7 @@ flowchart TD
     C --> E[Planner]
     E --> F[Test plan]
     F --> G[Executor]
-    G --> H[Playwright / Chromium]
+    G --> H[Playwright or Selenium]
     H --> I[Observations<br/>DOM, console, network, screenshots]
     I --> J{Assertions}
     J -->|pass| K[Result + history]
@@ -66,55 +66,126 @@ When a test fails, that graph is how WebQA gets from "the request 500'd" to
 
 ## Installation
 
-Requires **Python 3.12+**.
+You need:
+
+- **Python 3.12 or newer**
+- **Git**
+- **A browser:** your installed Chrome or Firefox (Selenium), or the Chromium
+  that Playwright downloads
+- **Node.js 18 or newer**, only to run the bundled demo app
 
 ```bash
-git clone <repository-url> webqa
-cd webqa
+# 1. Get the code
+git clone https://github.com/charitraa/WebQA.git
+cd WebQA
 
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+# 2. Create a virtual environment and activate it
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
 
-# Chromium, needed from phase 3 onward
+# 3. Install WebQA
+pip install -e .
+
+# 4. Only for the default Playwright engine; skip it if you use Selenium
 playwright install chromium
-```
 
-Verify:
-
-```bash
+# 5. Check that it works
 webqa --version
 ```
 
+Selenium needs no extra setup. It downloads the driver for your browser on the
+first run, so that run needs internet access.
+
+Activate the environment again (step 2) in every new terminal.
+
 ---
 
-## Quick start
+## How to run
 
-Four commands to a real browser run. Three of them are one-time setup.
+### Test your own app
+
+**1. Start your app** the way you normally do, and leave it running.
+
+**2. Create the test plan** in a second terminal, from your app's folder:
 
 ```bash
 cd path/to/your-app
 
-webqa init      # once, ever - creates .webqa/
-webqa scan      # analyse the source
-webqa plan      # turn that analysis into a test plan
-webqa test      # <- drive a real browser against your running app
+webqa init      # once per project: creates .webqa/
+webqa scan      # reads your source code
+webqa plan      # writes the test plan
 ```
 
-**After that, testing is one command.** Just `webqa test`. You only go back to
-`scan` and `plan` when the application's routes, forms or endpoints actually
-change.
+Check that `frontend_url` in `.webqa/config.yaml` is the address your app runs
+on.
 
-`webqa test` needs your app **running** - it drives a real browser at it.
+**3. Add a test login**, if your app has one. Without it, tests that need an
+account are skipped.
 
-Try it against the bundled demo app, which is deliberately broken:
+```bash
+export WEBQA_TEST_EMAIL=you@example.com
+export WEBQA_TEST_PASSWORD=your-test-password
+```
+
+**4. Run the tests:**
+
+```bash
+webqa test --engine selenium --headed                     # your Chrome, visible
+webqa test --engine selenium --browser firefox --headed   # your Firefox, visible
+webqa test --headless                                     # Playwright, no window
+```
+
+**5. See what it found:**
+
+```bash
+webqa bugs      # the list of bugs
+webqa report    # Markdown, HTML and JSON reports in .webqa/reports/
+```
+
+After that, run only `webqa test`. Repeat `scan` and `plan` when your app's
+pages, forms or API change.
+
+Tests that create or change data are skipped by default. To include them, set
+`security.allow_destructive_actions: true` in `.webqa/config.yaml`, and use a
+test database.
+
+### Try the demo app
+
+The demo is broken on purpose, so there are bugs to find. It already includes a
+config and a test plan.
+
+Terminal 1, from the WebQA folder:
 
 ```bash
 cd examples/demo-react-app
-node server.mjs & npx vite --port 5173 &   # start the app under test
-
-webqa init && webqa scan && webqa plan
-webqa test --headless
+npm install     # once
+npm start       # http://localhost:5173
 ```
+
+Terminal 2, from the WebQA folder:
+
+```bash
+source .venv/bin/activate
+cd examples/demo-react-app
+
+export WEBQA_TEST_EMAIL=test@example.com
+export WEBQA_TEST_PASSWORD=password123
+export WEBQA_ADMIN_EMAIL=admin@example.com
+export WEBQA_ADMIN_PASSWORD=admin12345
+
+webqa scan
+webqa test --engine selenium --headed
+```
+
+### If something goes wrong
+
+| Message | What to do |
+|---------|------------|
+| `webqa: command not found` | Activate the environment: `source .venv/bin/activate`. |
+| `... is not reachable` | Start your app, or correct `frontend_url` in `.webqa/config.yaml`. |
+| `No test plan found` | Run `webqa scan`, then `webqa plan`. |
+| `Could not launch chromium` | Playwright: run `playwright install chromium`. Selenium: install Chrome, or add `--browser firefox`. |
+| `needs test credentials` | Set `WEBQA_TEST_EMAIL` and `WEBQA_TEST_PASSWORD`. |
 
 ---
 
@@ -125,7 +196,7 @@ webqa test --headless
 | `webqa init [DIR]` | Create the `.webqa/` workspace and a starter `config.yaml`. |
 | `webqa scan` | Analyse the source and cache the result in `.webqa/memory/analysis.json`. |
 | `webqa plan` | Generate a structured test plan into `.webqa/tests/plan.json`. |
-| `webqa test` | Run the plan in a real Chromium browser and report verdicts. |
+| `webqa test` | Run the plan in a real browser and report verdicts. |
 | `webqa bugs` | List the defects the last run found, deduplicated and ranked. |
 | `webqa report` | Write the run up as Markdown, HTML and JSON. |
 | `webqa regression` | Re-run what history knows and report what changed. |
@@ -279,9 +350,15 @@ contains a credential and is safe to commit. See
 | `--category` / `-c` | Run one category. |
 | `--limit` / `-n` | Run at most N tests. |
 | `--headed` / `--headless` | Show or hide the browser window. |
+| `--engine` | `playwright` (default), or `selenium` to drive your installed browser. |
+| `--browser` | `chrome`, `firefox` or `webkit`. |
 | `--seed` | Replay a previous run's test data exactly. |
 | `--json` | Machine-readable results. |
 | `--yes` | Skip the confirmation for a non-local target. |
+
+**Prefer Selenium and your own Chrome or Firefox?** Run
+`webqa test --engine selenium --headed`, or set `browser.engine: selenium`.
+See [Engines](docs/browser-testing.md#engines).
 
 A positional URL overrides `application.frontend_url`. Exit code is `1` when
 anything failed or errored, so CI can gate on it.

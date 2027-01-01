@@ -48,6 +48,9 @@ class ApplicationConfig(BaseModel):
 
 
 class BrowserConfig(BaseModel):
+    #: What drives the browser: Playwright's own builds, or Selenium driving
+    #: the Chrome or Firefox installed on this machine.
+    engine: Literal["playwright", "selenium"] = "playwright"
     browser: BrowserName = "chromium"
     headless: bool = False
     slow_mo: int = 0

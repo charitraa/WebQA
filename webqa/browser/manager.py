@@ -32,6 +32,19 @@ class LaunchInfo:
     headless: bool
 
 
+def create_manager(
+    config: WebQAConfig,
+    secret_values: list[str] | None = None,
+    trace_dir: Path | None = None,
+) -> BrowserManager:
+    """The manager for the configured ``browser.engine``."""
+    if config.browser.engine == "selenium":
+        from webqa.browser.selenium_manager import SeleniumManager
+
+        return SeleniumManager(config, secret_values, trace_dir)
+    return BrowserManager(config, secret_values, trace_dir)
+
+
 class BrowserManager:
     """Launches a real browser and exposes one page plus its recorders."""
 

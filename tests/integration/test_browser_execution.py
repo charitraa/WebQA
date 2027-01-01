@@ -11,7 +11,7 @@ import pytest
 
 from webqa.browser.actions import ActionContext, ActionExecutor
 from webqa.browser.dom import snapshot
-from webqa.browser.manager import BrowserManager
+from webqa.browser.manager import create_manager
 from webqa.tests.assertions import Observation, evaluate
 from webqa.tests.data import TestDataProvider
 from webqa.tests.models import (
@@ -29,10 +29,10 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def session(browser_config, fixture_app, playwright_available):
+def session(engine_config, fixture_app):
     """A live browser plus an executor pointed at the fixture app."""
     data = TestDataProvider(seed=99, credentials={"email": "test@example.com", "password": "pw-correct"})
-    with BrowserManager(browser_config, data.secret_values()) as manager:
+    with create_manager(engine_config, data.secret_values()) as manager:
         executor = ActionExecutor(
             manager,
             ActionContext(base_url=fixture_app, resolve_value=data.resolve),
@@ -50,7 +50,13 @@ def run(executor, action, **kwargs):
 def test_browser_actually_launches(session) -> None:
     manager, _ = session
     assert manager.launch_info is not None
-    assert manager.launch_info.browser_name == "chromium"
+    expected = {
+        ("playwright", "chromium"): "chromium",
+        ("selenium", "chromium"): "chrome (selenium)",
+        ("selenium", "firefox"): "firefox (selenium)",
+    }
+    browser = manager.config.browser
+    assert manager.launch_info.browser_name == expected[browser.engine, browser.browser]
     assert manager.launch_info.version
 
 
