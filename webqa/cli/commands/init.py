@@ -48,7 +48,7 @@ This directory holds WebQA's project workspace.
 - `screenshots/`  -- captured evidence
 - `traces/`       -- Playwright traces
 - `evidence/`     -- per-run failure evidence bundles
-- `fixes/`        -- backups of files an AI fix overwrote (used by --revert)
+- `fixes/`        -- backups of files a fix overwrote (used by --revert)
 - `memory/`       -- cached project analysis
 
 Credentials are never stored here. Test accounts are referenced by environment
@@ -74,7 +74,8 @@ def init_command(
     provider: str = typer.Option(
         None,
         "--ai-provider",
-        help="AI provider. See `webqa init --help` output below for the full list.",
+        hidden=True,
+        help="Provider for the optional planning step.",
     ),
     force: bool = typer.Option(
         False, "--force", help="Overwrite an existing .webqa/config.yaml."
@@ -142,16 +143,6 @@ def init_command(
             info(line)
         console.print()
 
-    if config.ai.provider == "null":
-        warn(
-            "No AI provider configured. Scanning and deterministic test generation work "
-            "without one; AI-assisted planning and diagnosis do not."
-        )
-        console.print(
-            "  Set [bold]ai.provider[/bold] in .webqa/config.yaml and export the matching API key."
-        )
-        console.print()
-
     console.print("[webqa.title]Next[/webqa.title]")
     console.print("  [bold]webqa scan[/bold]    analyse the source code")
     console.print("  [bold]webqa plan[/bold]    generate a test plan")
@@ -175,10 +166,14 @@ def _detect_defaults(root: Path) -> dict:
             name = data["name"]
             evidence.append(f"project name from package.json: {name}")
 
-    port = _detect_dev_port(root)
+    served_by, served_port = _detect_page_server(root)
+    port = served_port or _detect_dev_port(root)
     if port is not None:
         frontend_url = f"http://localhost:{port}"
-        evidence.append(f"frontend dev server port: {port}")
+        evidence.append(
+            f"{served_by} serves the pages, on port {port} by default"
+            if served_by else f"frontend dev server port: {port}"
+        )
 
     proxy_target = _detect_proxy_target(root)
     if proxy_target is not None:
@@ -196,6 +191,42 @@ def _detect_defaults(root: Path) -> dict:
         "backend_url": backend_url,
         "evidence": evidence,
     }
+
+
+#: Frameworks that serve the pages themselves: the file that gives them away,
+#: words it must contain, and the port their own dev server uses.
+PAGE_SERVERS = (
+    ("Laravel", "artisan", "", 8000),
+    ("Rails", "bin/rails", "", 3000),
+    ("Django", "manage.py", "django", 8000),
+    ("Angular", "angular.json", "", 4200),
+    ("Next.js", "package.json", '"next"', 3000),
+    ("Nuxt", "package.json", '"nuxt"', 3000),
+    ("Create React App", "package.json", '"react-scripts"', 3000),
+    ("Flask", "app.py", "flask", 5000),
+    ("Flask", "wsgi.py", "flask", 5000),
+)
+
+
+def _detect_page_server(root: Path) -> tuple[str, int | None]:
+    """The framework that serves the pages, unless a config names another port.
+
+    Checked before Vite: Laravel and Rails use Vite for their assets only.
+    """
+    for name, filename, words, port in PAGE_SERVERS:
+        try:
+            text = (root / filename).read_text(encoding="utf-8", errors="replace").lower()
+        except OSError:
+            continue
+        if words not in text:
+            continue
+        if filename == "package.json":
+            return ("", None) if re.search(r"(--port|-p)[= ]\d", text) else (name, port)
+        if name == "Django" and _detect_dev_port(root):
+            return "", None  # a separate frontend shows the pages
+        set_port = re.search(r"\bport\s*=\s*(\d{4,5})", text) if name == "Flask" else None
+        return name, int(set_port.group(1)) if set_port else port
+    return "", None
 
 
 def _detect_dev_port(root: Path) -> int | None:
@@ -225,7 +256,7 @@ def _detect_dev_port(root: Path) -> int | None:
             for command in scripts.values():
                 if not isinstance(command, str):
                     continue
-                match = re.search(r"--port[= ](\d{2,5})", command)
+                match = re.search(r"(?:--port|-p)[= ](\d{2,5})", command)
                 if match:
                     return int(match.group(1))
                 if "vite" in command:
@@ -294,7 +325,7 @@ def _valid_provider(provider: str | None) -> str:
     name = provider.strip().lower()
     if name in available_providers() or name == "null":
         return name
-    console.print(f"[webqa.error]Unknown AI provider '{provider}'.[/webqa.error]")
+    console.print(f"[webqa.error]Unknown provider '{provider}'.[/webqa.error]")
     console.print(
         f"[webqa.dim]Choose one of: {', '.join(available_providers())}.[/webqa.dim]"
     )

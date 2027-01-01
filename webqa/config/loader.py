@@ -58,6 +58,11 @@ def load_config_from_root(root: Path) -> WebQAConfig:
 def dump_config(config: WebQAConfig) -> str:
     """Serialise a config to YAML. ``project_root`` is intentionally excluded."""
     data = config.model_dump(mode="json", exclude_none=False)
+    # Optional parts nobody turned on would only be noise in a new file.
+    if config.ai.provider == "null":
+        data.pop("ai", None)
+    if not config.security.allow_ai_fixes:
+        data["security"].pop("allow_ai_fixes", None)
     return yaml.safe_dump(data, sort_keys=False, default_flow_style=False, allow_unicode=True)
 
 

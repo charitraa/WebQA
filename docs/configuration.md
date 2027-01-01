@@ -39,26 +39,9 @@ variables to read credentials from — so it is safe to commit.
 | `timeout` | `30000` | Per-action timeout in milliseconds. |
 | `retries` | `1` | Retries for a failing test. |
 | `max_steps` | `40` | Hard ceiling on agent steps per test, so a loop cannot run forever. |
-
-## `ai`
-
-| Key | Default | Meaning |
-|-----|---------|---------|
-| `provider` | `null` | One of `openai`, `azure`, `anthropic`, `gemini`, `nvidia`, `claude-code`, `groq`, `mistral`, `deepseek`, `openrouter`, `together`, `xai`, `ollama`, `custom`, or `null` for none. |
-| `model` | provider default | Model identifier. For `azure` this is the **deployment name**. Required for `azure` and `custom`. |
-| `api_key_env` | provider default | Environment variable holding the key, e.g. `OPENAI_API_KEY`, `GROQ_API_KEY`, `AZURE_OPENAI_API_KEY`. `ollama` and `custom` need none. |
-| `base_url` | provider default | The API endpoint. Required for `azure` and `custom`, which have no default. |
-| `api_version` | `2024-10-21` | Azure OpenAI only: the mandatory `api-version` query parameter. Ignored elsewhere. |
-| `temperature` | `0.0` | Deterministic by default. |
-| `max_tokens` | `16384` | Response cap. Reasoning models need room to think before answering; too low and the reply is cut off mid-thought. |
-| `max_context_chars` | `60000` | Hard ceiling on context handed to the model. |
-| `timeout` | `300` | Seconds to wait for one completion. |
-
-Every provider's endpoint and default model are listed in
-[ai-providers.md](ai-providers.md).
-
-With `provider: null`, scanning and deterministic test generation still work.
-AI-assisted planning and diagnosis do not, and say so.
+| `discover_pages` | `true` | Follow links in the browser and test the pages the source did not show. |
+| `max_pages` | `40` | How many different pages to find that way. |
+| `explore_seconds` | `240` | Time limit for using every control on one page. |
 
 ## `auth`
 
@@ -81,7 +64,7 @@ auth:
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `allow_destructive_actions` | `false` | Permit deletes, password changes, outbound email and similar. |
-| `allow_ai_fixes` | `false` | Permit the AI fixer to propose patches. Applying one always needs explicit confirmation as well. |
+| `save_test_records` | `false` | Same as `webqa test --allow-changes`: page tests create test records, then edit and delete only those. |
 | `allowed_hosts` | `localhost`, `127.0.0.1`, `0.0.0.0`, `[::1]` | Targets that need no extra confirmation. |
 | `production_markers` | `prod`, `www.` | Substrings that mark a URL as production. |
 | `confirm_non_local` | `true` | Prompt before testing a host that is not allow-listed. |

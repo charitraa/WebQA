@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import itertools
 import json
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -35,6 +36,22 @@ EVENTS = [
 ]
 
 COMMAND_TIMEOUT = 10.0
+
+#: Methods that only read, and so are never held back.
+READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
+
+#: Older apps delete through a plain link: ``/posts/7/delete``, ``delete.php?id=7``.
+_DELETES_BY_LINK = re.compile(
+    r"/(delete|remove|destroy|erase|purge)([_-][\w-]+)?(\.(php|aspx?|jsp|cgi|html?))?/?(\?|$)"
+    r"|/(delete|remove|destroy|erase|purge)/[^/.]+/?(\?|$)"
+    r"|[?&](action|do|op|cmd|act|task)=(delete|remove|destroy)|[?&](delete|remove|del)(_\w+)?=",
+    re.IGNORECASE,
+)
+
+
+def changes_data(method: str, url: str) -> bool:
+    """Whether a request could change something, and so has to be asked about."""
+    return method not in READ_METHODS or bool(_DELETES_BY_LINK.search(url.split("#")[0]))
 
 #: Bodies larger than this are not collected by the browser at all.
 MAX_COLLECTED_BYTES = 2_000_000
@@ -156,6 +173,9 @@ class BiDiObserver:
         self._in_flight: set[tuple[str, int]] = set()
         self._last_activity = time.monotonic()
         self._document_status: int | None = None
+        self._guard: Callable[[str, str, str | None], bool] | None = None
+        self._intercept: str | None = None
+        self._blocked: set[str] = set()
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -179,6 +199,55 @@ class BiDiObserver:
         if self.connection is not None:
             self.connection.close()
             self.connection = None
+
+    # -- holding requests back --------------------------------------------
+
+    def set_guard(self, guard: Callable[[str, str, str | None], bool] | None) -> None:
+        """Put every request that could change data to *guard* before it is sent."""
+        if self.connection is None:
+            return
+        if guard is not None and self._intercept is None:
+            self._guard = guard
+            reply = self.connection.call(
+                "network.addIntercept", {"phases": ["beforeRequestSent"]}
+            )
+            self._intercept = reply["intercept"]
+        elif guard is None and self._intercept is not None:
+            self.connection.call("network.removeIntercept", {"intercept": self._intercept})
+            self._intercept = None
+        self._guard = guard
+
+    def mark_blocked(self, request_id: str) -> None:
+        """Note a stopped request, whether or not its own event has arrived yet."""
+        self._blocked.add(request_id)
+        for (known, _redirects), exchange in list(self._exchanges.items()):
+            if known == request_id:
+                self.network.mark_blocked(exchange)
+
+    def _release(self, params: dict, key: tuple[str, int]) -> None:
+        """Let a held request go, or stop it. Every held request needs an answer."""
+        request = params["request"]
+        method, guard = request["method"], self._guard
+        allowed = (
+            guard is None
+            or not changes_data(method, request["url"])
+            or guard(method, request["url"], request.get("goog:postData"))
+        )
+        if not allowed:
+            self.mark_blocked(key[0])
+        try:
+            answer = {"request": request["request"]}
+            if allowed:
+                command = "network.continueRequest"
+            elif params.get("navigation"):
+                # "No content" leaves the page as it is, not on an error page.
+                command = "network.provideResponse"
+                answer["statusCode"] = 204
+            else:
+                command = "network.failRequest"
+            self.connection.send(command, answer, lambda _reply: None)
+        except BiDiError as exc:
+            log.debug("could not answer a held request: %s", exc)
 
     # -- what the page needs to know ---------------------------------------
 
@@ -214,6 +283,16 @@ class BiDiObserver:
         if not method.startswith("network."):
             return
 
+        if method == "network.beforeRequestSent" and params.get("isBlocked"):
+            try:
+                self._on_network(method, params)
+            finally:
+                request = params["request"]
+                self._release(params, (request["request"], params.get("redirectCount", 0)))
+            return
+        self._on_network(method, params)
+
+    def _on_network(self, method: str, params: dict) -> None:
         initiator = params.get("initiator") or {}
         if initiator.get("type") == "preflight":
             return
@@ -246,6 +325,8 @@ class BiDiObserver:
         if exchange.resource_type not in {"eventsource", "websocket"}:
             self._in_flight.add(key)
         self.network._on_request(exchange)
+        if key[0] in self._blocked:
+            self.network.mark_blocked(exchange)
 
     def _on_outcome(self, key: tuple[str, int], method: str, params: dict) -> None:
         exchange = self._exchanges.get(key)
@@ -327,6 +408,57 @@ class BiDiObserver:
                 location=frames[0] if frames else {},
             )
         )
+
+
+class ChromeGuard:
+    """Holds requests back in Chrome, over a DevTools connection of its own.
+
+    ChromeDriver handles one command at a time, so while it waits for a page to
+    load it cannot also answer whether that page's requests may proceed, and
+    both wait forever. Chrome itself has no such limit.
+    """
+
+    def __init__(self, debugger_address: str, target: str, observer: BiDiObserver) -> None:
+        self._url = f"ws://{debugger_address}/devtools/page/{target}"
+        self._observer = observer
+        self._connection: BiDiConnection | None = None
+        self._guard: Callable[[str, str, str | None], bool] | None = None
+
+    def set(self, guard: Callable[[str, str, str | None], bool] | None) -> None:
+        self._guard = guard
+        if guard is not None and self._connection is None:
+            self._connection = BiDiConnection(self._url, self._on_event)
+            self._connection.call("Fetch.enable", {})
+        elif guard is None and self._connection is not None:
+            try:
+                self._connection.call("Fetch.disable", {})
+            finally:
+                self._connection.close()
+                self._connection = None
+
+    def _on_event(self, method: str, params: dict) -> None:
+        connection, guard = self._connection, self._guard
+        if method != "Fetch.requestPaused" or connection is None:
+            return
+        request = params["request"]
+        allowed = (
+            guard is None
+            or not changes_data(request["method"], request["url"])
+            or guard(request["method"], request["url"], request.get("postData"))
+        )
+        answer = {"requestId": params["requestId"]}
+        if not allowed:
+            self._observer.mark_blocked(params.get("networkId") or "")
+        if allowed:
+            command = "Fetch.continueRequest"
+        elif params.get("resourceType") == "Document":
+            # "No content" leaves the page as it is, not on an error page.
+            command = "Fetch.fulfillRequest"
+            answer["responseCode"] = 204
+        else:
+            command = "Fetch.failRequest"
+            answer["errorReason"] = "BlockedByClient"
+        connection.send(command, answer, lambda _reply: None)
 
 
 # -- translation ----------------------------------------------------------

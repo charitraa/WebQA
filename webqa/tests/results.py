@@ -73,8 +73,12 @@ class NetworkSummary(BaseModel):
     failed: bool = False
     failure_text: str | None = None
     duration_ms: float | None = None
+    #: WebQA held the request back, so the server never saw it.
+    blocked: bool = False
 
     def describe(self) -> str:
+        if self.blocked:
+            return f"{self.method} {self.path} -> held back by WebQA (nothing was changed)"
         if self.failed:
             return f"{self.method} {self.path} -> failed ({self.failure_text or 'unknown'})"
         if self.status is None:
@@ -87,6 +91,42 @@ class ConsoleSummary(BaseModel):
     text: str
     location: str | None = None
     stack: str | None = None
+
+
+class Verdict(StrEnum):
+    """What using one control showed."""
+
+    WORKS = "works"
+    #: It sends a request that changes data, which WebQA stopped on its way out.
+    HELD_BACK = "held_back"
+    #: The app or server turned the action down, perhaps because of the values.
+    REFUSED = "refused"
+    NO_EFFECT = "no_effect"
+    BROKEN = "broken"
+    NOT_TESTED = "not_tested"
+
+    @property
+    def label(self) -> str:
+        return {
+            "works": "work",
+            "held_back": "send a change (held back)",
+            "refused": "refused",
+            "no_effect": "did nothing",
+            "broken": "BROKEN",
+            "not_tested": "not tested",
+        }[self.value]
+
+
+class Interaction(BaseModel):
+    """One control on one page, and what happened when it was used."""
+
+    page: str
+    control: str
+    action: str = ""
+    verdict: Verdict
+    detail: str = ""
+    requests: list[str] = Field(default_factory=list)
+    screenshot: str | None = None
 
 
 class TestResult(BaseModel):
@@ -131,6 +171,15 @@ class TestResult(BaseModel):
     #: Selectors that could not be resolved, so brittleness is visible.
     selector_failures: list[dict[str, Any]] = Field(default_factory=list)
 
+    #: Every control used, for a test that explores a page.
+    interactions: list[Interaction] = Field(default_factory=list)
+    #: Each broken control as a failure of its own, so each becomes its own bug.
+    findings: list[TestResult] = Field(default_factory=list)
+    #: Pages seen while exploring. Needed during the run only.
+    links: list[str] = Field(default_factory=list, exclude=True)
+    dead_links: list[str] = Field(default_factory=list, exclude=True)
+    layout: str = Field(default="", exclude=True)
+
     #: Repository state at run time, so a result ties to a commit.
     git_commit: str | None = None
     git_branch: str | None = None
@@ -155,7 +204,9 @@ class TestResult(BaseModel):
 
     def failed_requests(self) -> list[NetworkSummary]:
         return [
-            n for n in self.network if n.failed or (n.status is not None and n.status >= 400)
+            n
+            for n in self.network
+            if not n.blocked and (n.failed or (n.status is not None and n.status >= 400))
         ]
 
     def summary_line(self) -> str:
@@ -168,6 +219,14 @@ class TestResult(BaseModel):
 
     def to_dict(self) -> dict[str, Any]:
         return self.model_dump(mode="json")
+
+
+class RunCoverage(BaseModel):
+    """How much of the application one run exercised."""
+
+    #: Requests found in the source, as ``METHOD /path``.
+    api_exercised: list[str] = Field(default_factory=list)
+    api_missed: list[str] = Field(default_factory=list)
 
 
 class RunSummary(BaseModel):
@@ -183,6 +242,8 @@ class RunSummary(BaseModel):
     run_id: str = ""
     #: The test-data seed this run used. Replay it with `webqa test --seed N`.
     seed: int | None = None
+    #: Which buttons and API requests the run exercised, and which it did not.
+    coverage: RunCoverage | None = None
     results: list[TestResult] = Field(default_factory=list)
 
     @property
@@ -204,6 +265,9 @@ class RunSummary(BaseModel):
     @property
     def total(self) -> int:
         return len(self.results)
+
+    def interactions(self) -> list[Interaction]:
+        return [i for r in self.results for i in r.interactions]
 
     def evidence_bundles(self) -> list[str]:
         """Every evidence directory this run wrote."""

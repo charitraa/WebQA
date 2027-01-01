@@ -2,8 +2,8 @@
 
 Two jobs:
 
-* Build a small, structured inventory of what is on the page -- the thing an
-  AI reasons over, instead of a raw DOM dump.
+* Build a small, structured inventory of what is on the page -- the thing a
+  test works from, instead of a raw DOM dump.
 * Resolve a test's target into a real Playwright locator, trying strategies in
   the priority order from the spec and recording which one worked.
 
@@ -89,7 +89,7 @@ class PageSnapshot:
     truncated_elements: int = 0
 
     def describe(self) -> str:
-        """The text form handed to an AI -- never the raw DOM."""
+        """A compact text form -- never the raw DOM."""
         lines = [f"Current page: {self.path}", f"Title: {self.title}", ""]
         if self.elements:
             lines.append("Interactive elements:")

@@ -1,18 +1,15 @@
 # Architecture
 
-WebQA separates four concerns that are usually tangled together in "AI browser
-agent" tools:
+WebQA separates three concerns that are usually tangled together:
 
 | Concern | Owner | Never does |
 |---------|-------|-----------|
 | Understanding source | `webqa/analyzer/` | Touch a browser |
 | Driving the browser | `webqa/browser/` | Make decisions |
-| Reasoning | `webqa/agent/`, `webqa/providers/` | Execute anything directly |
-| Deciding pass/fail | `webqa/tests/` | Ask a model for permission |
+| Deciding pass/fail | `webqa/tests/` | Drive the browser itself |
 
 Keeping these apart is what makes results reproducible: the same analysis and
-the same test plan produce the same browser actions whether or not an AI
-provider is configured.
+the same test plan produce the same browser actions.
 
 ## Module layout
 
@@ -22,7 +19,7 @@ webqa/
 │   ├── main.py         entry point and command registration
 │   ├── context.py      shared config/analysis loading
 │   └── commands/       one module per command
-├── analyzer/       source understanding (no browser, no AI)
+├── analyzer/       source understanding (no browser)
 │   ├── context.py      one filesystem walk, one parse per file
 │   ├── tsparse.py      tree-sitter facade for JS/TS/JSX
 │   ├── sfc.py          .vue / .svelte block splitting, positions preserved
@@ -76,15 +73,6 @@ webqa/
 │   ├── models.py       runs, results, bugs, sightings
 │   ├── history.py      the facade everything else uses
 │   └── repositories/   the only code that talks to the database
-├── agent/          planning, staged AI context, and fixes
-│   ├── planner.py      AI-proposed tests, validated before they enter a plan
-│   ├── context.py      staged context: planning, execution, debugging
-│   └── fixer.py        anchored edits, validation, backups, revert
-├── providers/      interchangeable AI providers
-│   ├── base.py         the two-method interface; redaction and capping
-│   ├── openai.py       the OpenAI wire format and everyone who copied it
-│   ├── azure.py        Azure OpenAI: deployment in the path, api-key header
-│   └── anthropic.py · gemini.py   the two that speak their own format
 ├── config/         typed configuration and YAML loading
 └── util/           console, logging, paths, git, redaction
 ```
@@ -207,6 +195,3 @@ JS-shaped.
 **A new backend framework:** add a `_scan_*` method to `BackendAnalyzer` and
 one entry in `BACKEND_SCANNERS`, keyed by file suffix. Set a `Confidence` that
 matches how the detection actually works.
-
-**A new AI provider:** implement the provider interface. No other module knows
-which provider is in use.

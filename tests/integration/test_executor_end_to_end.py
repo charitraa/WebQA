@@ -314,3 +314,42 @@ def test_a_failed_sign_in_is_reported_once(executor, monkeypatch) -> None:
     assert "POST /api/login -> 401" in first.message
     assert second.outcome is Outcome.SKIPPED
     assert "sign-in did not work" in second.message
+
+
+def _login_and_dependents(count: int):
+    login_test = make_test(LOGIN_STEPS, [], id="TEST-001", name="Login", workflow_id="wf:auth:login")
+    dependents = [
+        make_test(
+            [
+                TestStep(action=ActionType.LOGIN_AS, target="test_user"),
+                TestStep(action=ActionType.NAVIGATE, target="/other"),
+            ],
+            [Expectation(kind=K.STORAGE_HAS, target="authToken")],
+            id=f"TEST-00{n}",
+            requires_credentials=True,
+        )
+        for n in range(2, 2 + count)
+    ]
+    return dependents, TestPlan(tests=[login_test])
+
+
+def test_one_login_serves_the_tests_that_follow(executor) -> None:
+    """Servers limit login attempts, so signing in per test looks like an attack."""
+    dependents, plan = _login_and_dependents(2)
+    first, second = executor.run(dependents, plan=plan).results
+    assert first.outcome is second.outcome is Outcome.PASSED
+    assert "same session" not in first.steps[0].detail
+    assert "same session" in second.steps[0].detail
+
+
+def test_a_login_the_server_fails_on_is_not_blamed_on_the_password(executor, monkeypatch) -> None:
+    import webqa.tests.executor as module
+
+    monkeypatch.setenv(executor.config.auth.test_user.password_env, "pw-crash")
+    monkeypatch.setattr(module, "REDIRECT_SECONDS", 1.0)
+    monkeypatch.setattr(module, "LOGIN_RETRY_SECONDS", {"busy": (0,), "error": (0, 0)})
+    dependents, plan = _login_and_dependents(1)
+    result = executor.run(dependents, plan=plan).results[0]
+    assert "POST /api/login -> 500" in result.message
+    assert "not about the password" in result.message
+    assert result.analysis.primary().category == "server_error"

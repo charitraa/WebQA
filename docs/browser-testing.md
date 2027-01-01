@@ -153,6 +153,63 @@ and console recorders are cleared once it completes. Without that, every
 authenticated test would inherit the login flow's requests and console errors
 and report them as its own findings.
 
+Tests that need the same account reuse one login for up to ten minutes. The
+cookies and storage are kept in memory only and put back before each test, and
+WebQA signs in again when the app no longer accepts them. If the server answers
+a login with 429 or a 5xx, WebQA waits and tries again before giving up.
+
+## Using every control on a page
+
+An `explore` step opens a page and uses everything on it. It works from what is
+on screen, so it also finds controls the source analysis could not trace.
+
+- Buttons, links, tabs, menus and toggles are pressed. Whatever opens is
+  explored too.
+- Before a form is submitted, its empty fields are filled in. A search box or
+  filter on the page is used on its own.
+- The same button in every table row is tried once.
+- Native prompts are accepted, and file choosers, downloads, new windows and
+  printing are recorded instead of opened.
+- Navigation that appears on every page is used once per run.
+
+A control counts as broken when the server fails (5xx, 404, 405, or any error
+on a read), the page throws or goes blank, or a link leads to the app's "not
+found" page. A rejected form is reported as *refused*, not broken, because the
+made-up values may be the reason.
+
+Requests that change data are decided in the browser's network layer:
+
+| Request | By default | With `--allow-changes` |
+|---|---|---|
+| Create a record | Held back | Sent |
+| Edit or delete a record WebQA created | Held back | Sent |
+| Edit or delete any other record | Held back | Held back |
+| Act on many records (`delete-all`, `bulk`, ...) | Held back | Held back |
+| Send a message or payment | Held back | Held back |
+| Any change on a host outside `allowed_hosts` and the target | Held back | Held back |
+
+Two things are always sent: renewing the session and logging out. So is
+anything a page sends by itself while loading, as for any visitor.
+
+## Apps WebQA cannot read
+
+Pages and the login form are also found in the browser, so an app in any
+language or framework can be tested, even without its source.
+
+- **Login form:** WebQA looks on the start page, behind "Log in" links, and at
+  common addresses such as `/login`. A form with one password field and one
+  text field is a login form. WebQA asks for the account if none is set, and
+  tests only the public pages if you skip it.
+- **Pages:** every link to the same site seen on a page is collected, including
+  `#/` routes and `?page=about` addresses. Each new page gets a test.
+- **Look-alikes:** `/posts/7` and `/posts/8` are one kind of page, so one is
+  opened. So are neighbouring pages with the same controls.
+- **Links that act:** an address such as `/posts/7/delete` or `/logout` is never
+  opened as a page. Pressing a delete link is held back like any other change.
+
+A run of chosen tests (`--id`, `--category`, `--limit`) does not look for more
+pages. Set `testing.discover_pages: false` to turn it off altogether.
+
 ## Test isolation
 
 Each test starts from a clean browser — cookies and web storage cleared — so a

@@ -17,6 +17,8 @@ from __future__ import annotations
 import random
 import re
 import string
+import struct
+import zlib
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -206,19 +208,50 @@ class TestDataProvider:
             )
         return path
 
-    def image_fixture(self, name: str = "webqa-upload.png") -> Path:
-        """A real 1x1 PNG, written byte-for-byte rather than faked."""
+    def image_fixture(self, name: str = "webqa-photo.png") -> Path:
+        """A real photo-sized PNG: servers commonly refuse one that is tiny."""
         path = self._fixture_root() / name
         if not path.exists():
-            path.write_bytes(_ONE_PIXEL_PNG)
+            path.write_bytes(_png(400, 300))
+        return path
+
+    def pdf_fixture(self, name: str = "webqa-upload.pdf") -> Path:
+        """The smallest document PDF readers accept: one empty page."""
+        path = self._fixture_root() / name
+        if not path.exists():
+            path.write_bytes(_EMPTY_PDF)
         return path
 
 
-#: A valid 1x1 transparent PNG.
-_ONE_PIXEL_PNG = bytes.fromhex(
-    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4"
-    "890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082"
+_EMPTY_PDF = (
+    b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+    b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+    b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\n"
+    b"trailer<</Root 1 0 R>>\n%%EOF\n"
 )
+
+def _png(width: int, height: int) -> bytes:
+    """A valid RGB image with a simple pattern in it."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        checksum = zlib.crc32(kind + data)
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", checksum)
+
+    rows = b"".join(
+        b"\0" + bytes(
+            value
+            for x in range(width)
+            for value in (x * 255 // width, y * 255 // height, (x * y) % 256)
+        )
+        for y in range(height)
+    )
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
 
 
 _CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")

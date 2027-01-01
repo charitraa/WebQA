@@ -5,7 +5,7 @@ application has no register form, no register test is produced. Each test
 carries `source_refs` and a `rationale` so a developer can check the reasoning
 rather than trust it.
 
-This generator needs no AI. The optional AI layer in ``webqa.agent.planner``
+The optional planning layer in ``webqa.agent.planner``
 adds to what this produces; it never replaces it.
 """
 
@@ -811,6 +811,7 @@ class TestGenerator:
         tests += read_tests
         tests += self._signed_in_page_tests({t.name for t in read_tests})
         tests += self._delete_tests()
+        tests += self._explore_tests()
         return tests
 
     def _read_tests(self) -> list[TestCase]:
@@ -928,6 +929,59 @@ class TestGenerator:
             )
         return tests
 
+    def _explore_tests(self) -> list[TestCase]:
+        """Use every control on each page, traced in the source or not.
+
+        Not marked destructive: what may be changed is enforced while it runs,
+        in the browser's network layer, and by default that is nothing.
+        """
+        can_sign_in = self._route_for_flow("login") is not None
+        flows = {flow.route for flow in self.analysis.auth_flows if flow.kind in _SIGN_IN_FLOWS}
+        tests: list[TestCase] = []
+        seen: set[str] = set()
+        for route in self.analysis.routes:
+            path = route.path
+            if not route.component or re.search(r"[*:\[]", path) or path in seen:
+                continue
+            if path in flows or (route.is_protected and not can_sign_in):
+                continue
+            seen.add(path)
+            steps = [TestStep(action=ActionType.EXPLORE, target=path,
+                              description=f"Use every control on {path}")]
+            if route.is_protected:
+                steps.insert(0, TestStep(
+                    action=ActionType.LOGIN_AS, target="test_user", description="Sign in"
+                ))
+            tests.append(
+                TestCase(
+                    id=self._next_id(),
+                    name=f"Every button and action on {path}",
+                    category=TestCategory.FUNCTIONAL,
+                    priority=Priority.MEDIUM,
+                    description=(
+                        f"Open {path}, then press every button, open every dialog, and fill in "
+                        "and submit every form on it. Requests that change data are held back "
+                        "unless changes are allowed."
+                    ),
+                    preconditions=[Precondition(kind="authenticated", account="test_user")]
+                    if route.is_protected
+                    else [],
+                    steps=steps,
+                    expected=[
+                        Expectation(
+                            kind=ExpectationKind.CONTROLS_WORK,
+                            description=f"Every control on {path} works",
+                        )
+                    ],
+                    source_refs=[route.source],
+                    rationale=f"{route.component} is a page; everything on it should work.",
+                    confidence=Confidence.CONFIRMED,
+                    requires_credentials=route.is_protected,
+                    tags=["explore"],
+                )
+            )
+        return tests
+
     def _delete_tests(self) -> list[TestCase]:
         tests: list[TestCase] = []
         for call in self.analysis.api_calls:
@@ -936,8 +990,8 @@ class TestGenerator:
             element = _element_triggering_call(call, self.analysis)
             if element is None:
                 self._note(
-                    f"{call.method} {call.url_template} exists but no control was traced to it, "
-                    "so no delete test was generated."
+                    "Some DELETE requests could not be traced to a button in the source. "
+                    "The \"Every button and action\" tests find those buttons in the browser."
                 )
                 continue
             route = _route_for_element(element, self.analysis)
@@ -1512,6 +1566,10 @@ class TestGenerator:
                 )
             )
         return tests
+
+
+#: Pages that end or replace the session, and already have tests of their own.
+_SIGN_IN_FLOWS = {"login", "register", "logout", "forgot_password", "reset_password"}
 
 
 # -- module helpers -------------------------------------------------------

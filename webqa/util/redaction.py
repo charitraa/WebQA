@@ -1,9 +1,9 @@
 """Secret redaction.
 
 Everything that leaves the browser and heads toward a report, the database or
-an AI prompt passes through here first. The rule from the WebQA spec is
+another service passes through here first. The rule from the WebQA spec is
 absolute: passwords, tokens, cookies and API keys are never written to logs,
-screenshots metadata, reports, the database or model prompts.
+screenshots metadata, reports, or the database.
 
 Redaction is deliberately conservative: it prefers over-redacting an innocuous
 field to leaking one credential.

@@ -42,7 +42,7 @@ PRIORITY_ORDER = {
 class ActionType(StrEnum):
     """Browser actions an executor can perform.
 
-    This is the complete permitted vocabulary. Anything an AI proposes that is
+    This is the complete permitted vocabulary. Anything proposed that is
     not in this list is rejected before it reaches the browser.
     """
 
@@ -68,6 +68,8 @@ class ActionType(StrEnum):
     CLEAR_SESSION = "clear_session"
     #: Put the browser context offline or back online, to test failure paths.
     SET_NETWORK = "set_network"
+    #: Use every control on a page. What that may change is decided when it runs.
+    EXPLORE = "explore"
 
 
 #: Actions that change server state and therefore need an explicit opt-in.
@@ -156,7 +158,7 @@ class TestStep(BaseModel):
     def validate_shape(self) -> list[str]:
         """Structural problems with this step, as human-readable messages.
 
-        Used to reject malformed AI output before anything touches a browser.
+        Used to reject malformed steps before anything touches a browser.
         """
         problems: list[str] = []
         if self.action in ACTIONS_NEEDING_TARGET and not (self.target or self.selector):
@@ -165,6 +167,8 @@ class TestStep(BaseModel):
             problems.append(f"action '{self.action}' requires a value")
         if self.action is ActionType.NAVIGATE and not self.target:
             problems.append("navigate requires a URL or path")
+        if self.action is ActionType.EXPLORE and not self.target:
+            problems.append("explore requires a path")
         if self.action is ActionType.SET_NETWORK and self.value not in NETWORK_STATES:
             problems.append("set_network value must be 'offline' or 'online'")
         return problems
@@ -199,6 +203,8 @@ class ExpectationKind(StrEnum):
     STORAGE_HAS = "storage_has"
     STORAGE_LACKS = "storage_lacks"
     RESPONSE_TIME_UNDER = "response_time_under"
+    #: Nothing used by an ``explore`` step was broken.
+    CONTROLS_WORK = "controls_work"
 
 
 class Expectation(BaseModel):

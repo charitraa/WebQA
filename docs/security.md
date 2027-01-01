@@ -8,7 +8,7 @@ code. It is built so that the careless path is the safe one.
 | Behaviour | Default | Opt in with |
 |-----------|---------|-------------|
 | Destructive actions (delete, change password, send email, payments) | Blocked | `security.allow_destructive_actions: true` |
-| AI code fixes | Disabled | `security.allow_ai_fixes: true` **and** explicit confirmation per patch |
+| Saving while a page test presses every button | Held back in the browser | `security.save_test_records: true` or `--allow-changes`; only WebQA's own records are edited or deleted |
 | Non-local targets | Warn and confirm | `security.confirm_non_local: false` or add to `allowed_hosts` |
 | Git history | Never modified | Nothing — WebQA never commits, branches or rewrites |
 
@@ -19,7 +19,7 @@ prompt before a test runs.
 ## Credentials
 
 Credentials are **never** stored in `.webqa/config.yaml`, logs, reports,
-screenshots metadata, the database, or AI prompts. The config records only the
+screenshots metadata, or the database. The config records only the
 *name* of an environment variable:
 
 ```yaml
@@ -44,7 +44,7 @@ the value is replaced: `password`, `access_token`, `refresh_token`,
 `secret`, `token`, `auth`, `cookie` or `credential`.
 
 **Removed by shape**, wherever they appear in free text: JWTs, `Bearer`/`Basic`
-authorization values, OpenAI (`sk-…`), Anthropic (`sk-ant-…`), GitHub
+authorization values, API keys (`sk-…`), GitHub
 (`ghp_…`), Google (`AIza…`) and AWS (`AKIA…`) keys, and PEM private key blocks.
 
 **Removed by value**: credentials resolved from your configured test accounts
@@ -78,20 +78,11 @@ credential and is never recorded.
 whatever was on screen: treat a bundle as sensitive even though credentials
 have been stripped from it.
 
-## Handling of AI output
-
-- AI-generated actions are validated against a fixed tool schema before
-  execution. The model chooses *which* action; Playwright performs it.
-- The model cannot run shell commands.
-- The model never receives credentials, and only receives the staged context
-  a phase needs, capped by `ai.max_context_chars`.
-
 ## Source code
 
-WebQA reads your source to understand it. It does not transmit your repository
-to a model — it sends the structured analysis. It never modifies source without
-showing a diff and receiving explicit confirmation, and only when
-`allow_ai_fixes` is enabled.
+WebQA reads your source to understand it. Scanning,
+planning, testing and reporting all run on your machine, and none of them
+modifies your source.
 
 ## Reporting a vulnerability
 

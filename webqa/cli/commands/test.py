@@ -33,6 +33,9 @@ def test_command(
         show_default=False,
     ),
     test_id: str = typer.Option(None, "--id", help="Run a single test, e.g. --id 04."),
+    page: str = typer.Option(
+        None, "--page", help="Test everything on one page, e.g. --page /users."
+    ),
     run_all: bool = typer.Option(False, "--all", help="Run every test in the plan."),
     category: str = typer.Option(None, "--category", "-c", help="Only run this category."),
     headed: bool = typer.Option(False, "--headed", help="Show the browser window."),
@@ -46,6 +49,11 @@ def test_command(
         None, "--seed", help="Test-data seed. Omit for a fresh run; pass one to replay."
     ),
     json_output: bool = typer.Option(False, "--json", help="Print results as JSON."),
+    allow_changes: bool = typer.Option(
+        False,
+        "--allow-changes",
+        help="Really save: create test records, then edit and delete only those.",
+    ),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the non-local confirmation."),
 ) -> None:
     """Execute tests against a running application."""
@@ -57,9 +65,16 @@ def test_command(
     plan = require_plan(config)
     target = resolve_target(url, config)
     apply_browser_flags(config, headed, headless, engine, browser)
+    if allow_changes:
+        config.security.save_test_records = True
 
-    selected = _select_tests(plan, test_id, category, run_all, limit)
-    if not selected:
+    if page and not page.startswith("/"):
+        console.print("[webqa.error]--page takes a path on the site, such as /users.[/webqa.error]")
+        raise typer.Exit(code=2)
+    selected = [] if page else _select_tests(plan, test_id, category, run_all, limit)
+    # Asking for particular tests means those tests and nothing more.
+    discover = config.testing.discover_pages and not (test_id or category or limit or page)
+    if not selected and not discover and not page:
         warn("No tests matched the selection.")
         raise typer.Exit(code=2)
 
@@ -69,7 +84,7 @@ def test_command(
     if not json_output:
         ask_for_credentials(config, selected)
 
-    summary = execute(config, target, selected, plan, seed, quiet=json_output)
+    summary = execute(config, target, selected, plan, seed, json_output, discover, page)
     collection, changes, recorded = record(config, summary)
 
     if json_output:

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from tree_sitter import Node
 
+from webqa.analyzer.clients import Service, enclosing_class, find_services, service_for
 from webqa.analyzer.context import AnalysisContext
 from webqa.analyzer.models import ApiCall, Confidence
 from webqa.analyzer.tsparse import (
@@ -84,16 +85,23 @@ class ApiAnalyzer:
 
     def analyze(self) -> list[ApiCall]:
         calls: list[ApiCall] = []
-        for parsed in self.context.index.parsed_js():
+        files = list(self.context.index.parsed_js())
+        services, client_classes = find_services(files)
+        for parsed in files:
             try:
-                calls.extend(self._analyze_file(parsed))
+                calls.extend(self._analyze_file(parsed, services, client_classes))
             except Exception as exc:  # noqa: BLE001
                 self.context.warn(self.scope, f"API extraction failed: {exc}", parsed.rel_path)
         return _dedupe(calls)
 
     # -- per file ----------------------------------------------------------
 
-    def _analyze_file(self, parsed: ParsedFile) -> list[ApiCall]:
+    def _analyze_file(
+        self,
+        parsed: ParsedFile,
+        services: dict[str, Service] | None = None,
+        client_classes: set[str] | None = None,
+    ) -> list[ApiCall]:
         base_urls, axios_instances = _client_base_urls(parsed)
         module_auth = _module_level_auth(parsed)
         constants = module_string_constants(parsed)
@@ -105,12 +113,40 @@ class ApiAnalyzer:
             # concrete URLs come from its call sites instead.
             if call.node.id in wrapper_call_nodes:
                 continue
+            # The same goes for a request inside a client class.
+            if client_classes and enclosing_class(call.node, parsed) in client_classes:
+                continue
+            service = (
+                service_for(call.object_name, services) if services and call.object_name else None
+            )
+            if service is not None and call.method_name in service.verbs:
+                found.append(self._service_call(call, parsed, service))
+                continue
             record = self._classify_call(
                 call, parsed, base_urls, axios_instances, module_auth, constants, wrappers
             )
             if record is not None:
                 found.append(record)
         return found
+
+    def _service_call(self, call: CallInfo, parsed: ParsedFile, service: Service) -> ApiCall:
+        """A request made through an object that already knows its URL."""
+        method = service.verbs[call.method_name]
+        function_name, _ = enclosing_function(call.node, parsed)
+        sends_body = method in {"POST", "PUT", "PATCH"} and call.arguments
+        return ApiCall(
+            id=_call_id(parsed.rel_path, method, service.url, parsed.line_of(call.node)),
+            method=method,
+            url_template=service.url,
+            client="custom",
+            source=parsed.ref(call.node, symbol=function_name),
+            component=_enclosing_component_name(call.node, parsed),
+            enclosing_function=function_name,
+            body_fields=_body_fields(call.arguments[0], None, parsed) if sends_body else [],
+            has_error_handling=_has_error_handling(call.node, parsed),
+            dynamic_segments=list(service.dynamic),
+            url_confidence=Confidence.LIKELY if service.dynamic else Confidence.CONFIRMED,
+        )
 
     def _classify_call(
         self,

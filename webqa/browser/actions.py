@@ -1,7 +1,7 @@
 """The browser tool layer.
 
 Each :class:`~webqa.tests.models.ActionType` maps to exactly one method here.
-This is the complete set of things WebQA can do to a browser -- an AI chooses
+This is the complete set of things WebQA can do to a browser -- a plan chooses
 *which* action to run, never how, and there is no action that executes code.
 
 Every action returns an :class:`ActionOutcome` recording what actually
@@ -34,6 +34,12 @@ COMMIT_MS = 300
 
 class ActionError(RuntimeError):
     """An action could not be performed."""
+
+
+#: Said of a button that cannot be pressed, such as "Save" on an empty form.
+DISABLED = "the button is disabled"
+#: How long a button may stay disabled while the page is still loading.
+ENABLE_SECONDS = 5.0
 
 
 @dataclass
@@ -70,6 +76,10 @@ class ActionContext:
     resolve_value: Any = None
     #: Signs in using configured credentials; supplied by the executor.
     login: Any = None
+    #: Uses every control on a page; supplied by the executor.
+    explore: Any = None
+    #: The app keeps its routes after a ``#``.
+    hash_routing: bool = False
     upload_root: Path | None = None
     failed_selectors: list[dict] = field(default_factory=list)
     #: Where an explicit `screenshot` step writes. Without one, the action
@@ -136,16 +146,22 @@ class ActionExecutor:
             ActionType.LOGIN_AS: self._login_as,
             ActionType.CLEAR_SESSION: self._clear_session,
             ActionType.SET_NETWORK: self._set_network,
+            ActionType.EXPLORE: self._explore,
         }
 
     # -- navigation --------------------------------------------------------
 
     def _navigate(self, step: TestStep) -> ActionOutcome:
         target = self._value(step.target) or "/"
+        if self.context.hash_routing and target.startswith("/") and "#" not in target:
+            target = f"/#{target}"
         url = target if target.startswith(("http://", "https://")) else urljoin(
             self.context.base_url.rstrip("/") + "/", target.lstrip("/")
         )
         response = self.page.goto(url, wait_until="domcontentloaded")
+        if "#" in url:
+            # Changing only the part after # does not load the page again.
+            response = self.page.reload(wait_until="domcontentloaded") or response
         status = response.status if response is not None else None
         # A single-page app renders after load, so give it a moment to settle.
         self._settle()
@@ -195,6 +211,14 @@ class ActionExecutor:
 
     def _click(self, step: TestStep) -> ActionOutcome:
         resolved = self._locate(step, prefer_role="button")
+        deadline = time.monotonic() + ENABLE_SECONDS
+        while not resolved.locator.is_enabled():
+            if time.monotonic() > deadline:
+                return ActionOutcome(
+                    action="click", ok=False, error=DISABLED,
+                    selector_strategy=resolved.describe(),
+                )
+            self.page.wait_for_timeout(200)
         resolved.locator.click(timeout=self.manager.config.testing.timeout)
         self._settle(timeout_ms=2_000)
         return ActionOutcome(
@@ -386,6 +410,12 @@ class ActionExecutor:
         state = (self._value(step.value) or "online").lower()
         self.manager.set_offline(state == "offline")
         return ActionOutcome(action="set_network", ok=True, detail=f"network {state}")
+
+    def _explore(self, step: TestStep) -> ActionOutcome:
+        if self.context.explore is None:
+            raise ActionError("pages cannot be explored in this run")
+        detail = self.context.explore(self._value(step.target) or "/")
+        return ActionOutcome(action="explore", ok=True, detail=detail)
 
     # -- helpers -----------------------------------------------------------
 

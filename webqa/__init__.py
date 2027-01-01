@@ -1,4 +1,4 @@
-"""WebQA -- AI-powered autonomous web application testing."""
+"""WebQA -- Autonomous web application testing."""
 
 __version__ = "0.1.0"
 

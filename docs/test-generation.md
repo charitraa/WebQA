@@ -4,8 +4,7 @@
 plan at `.webqa/tests/plan.json`.
 
 Generation is **deterministic**: the same analysis always produces the same
-tests, in the same order, with the same ids. AI enrichment is opt-in and
-additive.
+tests, in the same order, with the same ids.
 
 ## Running it
 
@@ -14,7 +13,6 @@ webqa plan                        # generate from the cached analysis
 webqa plan --show                 # print each test with its rationale
 webqa plan --steps                # print every step and expectation
 webqa plan --category validation  # only one category
-webqa plan --ai                   # also ask the AI for proposals
 webqa plan --json                 # machine-readable output
 webqa plan -o custom-plan.json    # write elsewhere
 ```
@@ -86,8 +84,7 @@ A **soft** expectation is reported but does not fail the test.
 
 ## Actions
 
-The complete permitted vocabulary. Anything else — including anything an AI
-proposes — is rejected before it reaches the browser. There is no shell action.
+The complete permitted vocabulary. Anything else is rejected before it reaches the browser. There is no shell action.
 
 `navigate`, `click`, `fill`, `select`, `check`, `uncheck`, `upload`, `press`,
 `hover`, `scroll`, `wait`, `screenshot`, `inspect_dom`, `inspect_network`,

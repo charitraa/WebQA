@@ -33,6 +33,7 @@ from webqa.analyzer.models import (
     ApiCall,
     ApiEndpoint,
     Confidence,
+    InteractiveElement,
     ProjectAnalysis,
     SourceRef,
 )
@@ -718,6 +719,20 @@ def _rule_sign_in_failed(inv: Investigation) -> RootCause | None:
         for r in getattr(inv.result, "network", [])
         if r.method == "POST"
     ]
+    answered = [r.status for r in getattr(inv.result, "network", []) if r.method == "POST"]
+    if answered and answered[-1] is not None and answered[-1] >= 500:
+        return RootCause(
+            category="server_error",
+            summary="the server failed while handling the login",
+            confidence=Confidence.CONFIRMED,
+            explanation=[
+                f"Observed: {attempts[-1]}",
+                "A wrong password is refused with 401. This is an error in the server, and "
+                "its log has the details.",
+                "If logins worked moments earlier, look at how it limits login attempts.",
+            ],
+            evidence=[signal.observed],
+        )
     return RootCause(
         category="sign_in_failed",
         summary="signing in with the configured test account did not work",
@@ -731,7 +746,67 @@ def _rule_sign_in_failed(inv: Investigation) -> RootCause | None:
     )
 
 
+def _rule_server_failed(inv: Investigation) -> RootCause | None:
+    """A 5xx from a server whose source is not part of this project."""
+    signal = inv.signal
+    if signal.kind is not SignalKind.HTTP_ERROR or (signal.status or 0) < 500:
+        return None
+    call = _api_call_for(inv.analysis, signal.method, signal.path)
+    if call is None:
+        return None  # nothing in the source says what this request is for
+    record = inv.record_for(signal.method, signal.path)
+    said = _response_snippet(record)
+    return RootCause(
+        category="server_error",
+        summary=f"the server fails on {signal.method} {signal.path}",
+        confidence=Confidence.CONFIRMED,
+        explanation=[
+            f"Observed: {signal.method} {signal.path} returned {signal.status}.",
+            f"Observed: the response said {said}." if said else "",
+            f"Source: the request is sent from {call.source}.",
+            "The fault is in the server; its log has the details.",
+        ],
+        sources=[call.source],
+        evidence=[signal.observed, *_body_evidence(record)],
+    )
+
+
+def _rule_control_broken(inv: Investigation) -> RootCause | None:
+    """A control that was used and visibly did the wrong thing."""
+    signal = inv.signal
+    if signal.expectation_kind != ExpectationKind.CONTROLS_WORK.value or not signal.target:
+        return None
+    label = re.search(r'"([^"]+)"', signal.target)
+    destination = re.search(r"leads to (/[^\s,]*)", signal.observed or "")
+    sources = [
+        e.source
+        for e in (inv.analysis.elements if inv.analysis and destination else [])
+        if e.href == destination.group(1)
+    ]
+    if not sources and label:
+        sources = [e.source for e in elements_labelled(inv.analysis, label.group(1))]
+    return RootCause(
+        category="broken_control",
+        summary=f"{signal.target} {signal.observed}",
+        confidence=Confidence.CONFIRMED,
+        explanation=[f"Observed: after using {signal.target}, it {signal.observed}."],
+        sources=sources,
+        evidence=[signal.observed],
+    )
+
+
+def elements_labelled(
+    analysis: ProjectAnalysis | None, label: str
+) -> list[InteractiveElement]:
+    """Where a control is written, when its label picks out a single place."""
+    if analysis is None:
+        return []
+    found = [e for e in analysis.elements if (e.label or "").strip() == label]
+    return found if len(found) == 1 else []
+
+
 _RULES = [
+    _rule_control_broken,
     _rule_cors_refused,
     _rule_sign_in_failed,
     _rule_uncaught_exception,
@@ -743,6 +818,7 @@ _RULES = [
     _rule_cascade_from_exception,
     _rule_element_absent_in_source,
     _rule_input_accepted,
+    _rule_server_failed,
 ]
 
 

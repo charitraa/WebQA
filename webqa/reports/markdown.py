@@ -33,6 +33,7 @@ def render(collection: BugCollection, summary: RunSummary | None = None) -> str:
     lines += _summary_section(collection)
     lines += _bugs_section(collection)
     if summary is not None:
+        lines += _coverage_section(summary)
         lines += _results_section(summary)
     return "\n".join(lines).rstrip() + "\n"
 
@@ -109,6 +110,27 @@ def _bug(bug: BugReport) -> list[str]:
     if bug.git_commit:
         branch = f" ({bug.git_branch})" if bug.git_branch else ""
         lines += [f"**Commit:** `{bug.git_commit}`{branch}", ""]
+    return lines
+
+
+def _coverage_section(summary: RunSummary) -> list[str]:
+    """Every control used, and the API requests no test caused."""
+    lines: list[str] = []
+    used = summary.interactions()
+    if used:
+        lines += ["## Buttons and actions", "", "| Page | Control | Result | Detail |",
+                  "|---|---|---|---|"]
+        for item in used:
+            cells = (item.page, item.control, item.verdict.label, item.detail)
+            lines.append("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
+        lines.append("")
+    coverage = summary.coverage
+    if coverage is not None:
+        total = len(coverage.api_exercised) + len(coverage.api_missed)
+        lines += ["## API requests", "",
+                  f"{len(coverage.api_exercised)} of {total} requests in the source were sent.", ""]
+        if coverage.api_missed:
+            lines += ["Never sent:", "", *(f"- `{line}`" for line in coverage.api_missed), ""]
     return lines
 
 

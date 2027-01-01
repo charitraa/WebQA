@@ -33,7 +33,7 @@ def banner(subtitle: str = "Autonomous Web Application QA") -> None:
     if os.environ.get("WEBQA_NO_BANNER"):
         return
     text = Text()
-    text.append("WebQA AI Agent\n", style="bold cyan")
+    text.append("WebQA\n", style="bold cyan")
     text.append(subtitle, style="dim")
     console.print(Panel(text, expand=False, border_style="cyan", padding=(0, 4)))
 

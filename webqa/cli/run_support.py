@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import sys
+from collections import Counter
 from urllib.parse import urlsplit
 
 import typer
@@ -21,13 +22,13 @@ from webqa.analyzer.project import load_analysis
 from webqa.browser.manager import BrowserUnavailable
 from webqa.config.models import WebQAConfig
 from webqa.reports import bugs as bug_reports
-from webqa.reports.models import BugCollection
+from webqa.reports.models import SEVERITY_ORDER, BugCollection
 from webqa.storage.history import Change, History
 from webqa.tests.executor import TestExecutor, check_target_reachable
 from webqa.tests.models import TestCase, TestPlan
-from webqa.tests.results import Outcome, RunSummary, TestResult
+from webqa.tests.results import Interaction, Outcome, RunSummary, TestResult, Verdict
 from webqa.tests.storage import last_run_path, load_plan, plan_path, save_run
-from webqa.util.console import console, ok, warn
+from webqa.util.console import console, info, ok, warn
 from webqa.util.git import collect as collect_git
 
 STATUS_STYLE = {
@@ -35,6 +36,15 @@ STATUS_STYLE = {
     Outcome.FAILED: "webqa.fail",
     Outcome.ERROR: "webqa.error",
     Outcome.SKIPPED: "webqa.skip",
+}
+
+INTERACTION_STYLE = {
+    Verdict.WORKS: ("✓", "webqa.pass"),
+    Verdict.HELD_BACK: ("✓", "cyan"),
+    Verdict.REFUSED: ("~", "webqa.warn"),
+    Verdict.NO_EFFECT: ("?", "webqa.warn"),
+    Verdict.BROKEN: ("✗", "webqa.fail"),
+    Verdict.NOT_TESTED: ("-", "webqa.dim"),
 }
 
 #: A claim is shown with the strength of the evidence behind it.
@@ -97,15 +107,23 @@ def ask_for_credentials(config: WebQAConfig, tests: list[TestCase]) -> None:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return
 
+    if not prompt_login(config, f"{needing} test(s) need to sign in."):
+        console.print("[webqa.dim]Skipping the tests that need a login.[/webqa.dim]")
+
+
+def prompt_login(config: WebQAConfig, reason: str) -> bool:
+    """Ask for the test account. False when nobody is there or they skip it."""
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return False
+    account = config.auth.test_user
     console.print()
     console.print(
-        f"[bold]{needing} test(s) need to sign in.[/bold] Use a test account. "
+        f"[bold]{reason}[/bold] Use a test account. "
         "The login is used for this run only and is not saved."
     )
     login = typer.prompt("Email or username (Enter to skip)", default="", show_default=False)
     if not login.strip():
-        console.print("[webqa.dim]Skipping the tests that need a login.[/webqa.dim]")
-        return
+        return False
     password = typer.prompt("Password", hide_input=True)
     account.email_env = account.email_env or "WEBQA_TEST_EMAIL"
     account.password_env = account.password_env or "WEBQA_TEST_PASSWORD"
@@ -113,6 +131,7 @@ def ask_for_credentials(config: WebQAConfig, tests: list[TestCase]) -> None:
     os.environ[account.password_env] = password
     if account.username_env:
         os.environ[account.username_env] = login.strip()
+    return True
 
 
 def ensure_reachable(target: str) -> None:
@@ -133,6 +152,8 @@ def execute(
     plan: TestPlan,
     seed: int | None,
     quiet: bool,
+    discover: bool = False,
+    page: str | None = None,
 ) -> RunSummary:
     """Run *tests* against *target*, reporting progress as they go."""
     analysis = load_analysis(config.analysis_path)
@@ -145,9 +166,12 @@ def execute(
         on_event=reporter.handle,
         seed=seed,
         analysis=analysis,
+        ask_login=None if quiet else lambda where: prompt_login(
+            config, f"Sign in at {where} to test the pages behind it."
+        ),
     )
     try:
-        summary = executor.run(tests, plan=plan)
+        summary = executor.run(tests, plan=plan, discover=discover, page=page)
     except BrowserUnavailable as exc:
         console.print(f"[webqa.error]{escape(str(exc))}[/webqa.error]")
         raise typer.Exit(code=2) from exc
@@ -217,6 +241,10 @@ def confirm_target(
         console.print(
             f"  [webqa.warn]{len(writes)} selected test(s) create or modify data.[/webqa.warn]"
         )
+    if config.security.save_test_records:
+        console.print(
+            "  [webqa.warn]--allow-changes is on: test records will be created there.[/webqa.warn]"
+        )
     console.print(f"  Target: [bold]{target}[/bold]")
     console.print()
 
@@ -249,7 +277,7 @@ class Reporter:
             index, total, test = payload
             self.console.print()
             self.console.print(
-                f"[bold][{index:02d}/{total:02d}][/bold] {test.name} "
+                f"[bold][{index:02d}/{total:02d}][/bold] {escape(test.name)} "
                 f"[webqa.dim]({test.id}, {test.category.value})[/webqa.dim]"
             )
         elif kind == "step":
@@ -258,8 +286,24 @@ class Reporter:
             warn(
                 f"The app is using a remote backend: {payload}. Tests act on its real data."
             )
+        elif kind == "note":
+            info(payload)
+        elif kind == "waiting":
+            seconds, problem = payload
+            self.console.print(f"  [webqa.warn]{escape(problem)}[/webqa.warn]")
+            self.console.print(f"  [webqa.dim]Trying once more in {seconds}s...[/webqa.dim]")
+        elif kind == "interaction":
+            self._print_interaction(payload)
         elif kind == "test_end":
             self._print_test_end(payload)
+
+    def _print_interaction(self, used: Interaction) -> None:
+        mark, style = INTERACTION_STYLE[used.verdict]
+        self.console.print(
+            f"    [{style}]{mark}[/{style}] {escape(used.control)} "
+            f"[webqa.dim]{escape(used.detail)}[/webqa.dim]",
+            highlight=False,
+        )
 
     def _print_step(self, step) -> None:
         marker = "[green]✓[/green]" if step.ok else "[red]✗[/red]"
@@ -267,10 +311,11 @@ class Reporter:
         self.console.print(f"  {marker} {detail}")
         if step.error:
             self.console.print(f"      [webqa.fail]{step.error}[/webqa.fail]")
-        for line in step.network:
+        # Exploring a page reports each control's requests next to the control.
+        for line in [] if step.action == "explore" else step.network:
             style = "red" if _is_failure_line(line) else "webqa.dim"
             self.console.print(f"      [{style}]{line}[/{style}]")
-        for message in step.console_errors[:3]:
+        for message in [] if step.action == "explore" else step.console_errors[:3]:
             self.console.print(f"      [red]console: {message[:110]}[/red]")
 
     def _print_test_end(self, result: TestResult) -> None:
@@ -285,8 +330,8 @@ class Reporter:
             f"  [bold]Result:[/bold] [{style}]{result.outcome.value.upper()}[/{style}] "
             f"[webqa.dim]({result.duration_ms:.0f}ms)[/webqa.dim]"
         )
-        if result.message and result.outcome is not Outcome.PASSED:
-            self.console.print(f"  [webqa.dim]{result.message}[/webqa.dim]")
+        if result.message:
+            self.console.print(f"  [webqa.dim]{escape(result.message)}[/webqa.dim]")
         self._print_cause(result)
         if result.evidence_dir:
             self.console.print(f"  [webqa.dim]Evidence: {result.evidence_dir}[/webqa.dim]")
@@ -340,26 +385,85 @@ def print_bugs(collection) -> None:
     """Point at the bug reports this run produced."""
     if not collection.bugs:
         return
-    counts = collection.counts()
-    shown = "  ".join(
-        f"{level}: {count}" for level, count in counts.items() if count
-    )
+    # The collection also remembers bugs from earlier runs. Counting those as
+    # this run's result makes a fixed app look as broken as before.
+    now = [b for b in collection.bugs if b.last_seen_run == collection.run_id]
+    older = len(collection.bugs) - len(now)
+    counts = Counter(bug.severity.value for bug in now)
+    shown = "  ".join(f"{s.value}: {counts[s.value]}" for s in SEVERITY_ORDER if counts[s.value])
     console.print()
     console.print(
-        f"[webqa.title]{len(collection.bugs)} bug(s)[/webqa.title]  "
+        f"[webqa.title]{len(now)} bug(s) in this run[/webqa.title]  "
         f"[webqa.dim]{shown}[/webqa.dim]"
     )
+    if older:
+        console.print(f"[webqa.dim]{older} older bug(s) did not show up this time.[/webqa.dim]")
     console.print(
         "[webqa.dim]See them with [bold]webqa bugs[/bold], or write a report with "
         "[bold]webqa report[/bold].[/webqa.dim]"
     )
 
 
+def print_coverage(summary: RunSummary) -> None:
+    """What was used and what was not, so a gap is never mistaken for a pass."""
+    used = summary.interactions()
+    if used:
+        counts = Counter(i.verdict for i in used)
+        console.print()
+        console.print(f"[webqa.title]Buttons and actions[/webqa.title]  {len(used)} found")
+        for verdict in Verdict:
+            if counts[verdict]:
+                mark, style = INTERACTION_STYLE[verdict]
+                console.print(f"  [{style}]{mark} {counts[verdict]} {verdict.label}[/{style}]")
+        for verdict in (Verdict.BROKEN, Verdict.NO_EFFECT, Verdict.REFUSED):
+            _print_used([i for i in used if i.verdict is verdict], verdict)
+        if counts[Verdict.HELD_BACK]:
+            console.print(
+                "[webqa.dim]Held back: the button works and sends its request, but WebQA "
+                "stopped it so nothing was changed. To really create, edit and delete "
+                "test records, add [bold]--allow-changes[/bold].[/webqa.dim]"
+            )
+    coverage = summary.coverage
+    if coverage is not None:
+        total = len(coverage.api_exercised) + len(coverage.api_missed)
+        console.print()
+        console.print(
+            f"[webqa.title]API requests[/webqa.title]  {len(coverage.api_exercised)} of "
+            f"{total} in the source were sent"
+        )
+        if coverage.api_missed:
+            console.print("  [webqa.dim]Never sent in this run:[/webqa.dim]")
+            for line in coverage.api_missed[:12]:
+                console.print(f"  [webqa.dim]- {escape(line)}[/webqa.dim]", highlight=False)
+            if len(coverage.api_missed) > 12:
+                console.print(
+                    f"  [webqa.dim]... and {len(coverage.api_missed) - 12} more in "
+                    ".webqa/reports/last-run.json[/webqa.dim]"
+                )
+
+
+def _print_used(used: list[Interaction], verdict: Verdict) -> None:
+    if not used:
+        return
+    mark, style = INTERACTION_STYLE[verdict]
+    console.print()
+    console.print(f"[{style}]{verdict.label[0].upper()}{verdict.label[1:]}[/{style}]")
+    for item in used[:15]:
+        console.print(
+            f"  [{style}]{mark}[/{style}] {escape(item.page)}: {escape(item.control)} "
+            f"[webqa.dim]{escape(item.detail)}[/webqa.dim]",
+            highlight=False,
+        )
+    if len(used) > 15:
+        console.print(f"  [webqa.dim]... and {len(used) - 15} more[/webqa.dim]")
+
+
 def print_causes(summary: RunSummary) -> None:
     """One line per failure: what WebQA concluded, and how sure it is."""
     explained = [
         (result, result.analysis.primary())
-        for result in summary.results
+        for test in summary.results
+        for result in test.findings or [test]
         if result.analysis and result.analysis.primary() is not None
     ]
     if not explained:
@@ -424,6 +528,7 @@ def print_summary(summary: RunSummary) -> None:
         for result in skipped[:8]:
             console.print(f"  [webqa.dim]{result.test_id}[/webqa.dim] {result.message}")
 
+    print_coverage(summary)
     print_causes(summary)
 
     bundles = summary.evidence_bundles()

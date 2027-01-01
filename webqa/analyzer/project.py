@@ -8,6 +8,7 @@ number it reports comes from the analyzers -- nothing here is hard-coded.
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -33,6 +34,12 @@ from webqa.util.logging import get_logger
 log = get_logger("scanner")
 
 ProgressCallback = Callable[[str], None]
+
+
+_HASH_ROUTER = re.compile(
+    r"\b(createWebHashHistory|createHashRouter|createHashHistory)\s*\(|<HashRouter\b"
+    r"|\buseHash\s*:\s*true|\bmode\s*:\s*['\"]hash['\"]|\bwithHashLocation\s*\("
+)
 
 
 class ProjectScanner:
@@ -123,6 +130,7 @@ class ProjectScanner:
             analyzed_at=datetime.now(UTC).isoformat(),
             frameworks=frameworks,
             routes=routes,
+            hash_routing=any(_HASH_ROUTER.search(f.text()) for f in index.js_files()),
             components=components,
             forms=forms,
             api_calls=api_calls,

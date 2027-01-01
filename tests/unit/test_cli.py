@@ -49,7 +49,9 @@ def test_init_config_references_env_names_not_secrets(tmp_path: Path) -> None:
     assert data["auth"]["test_user"]["password_env"] == "WEBQA_TEST_PASSWORD"
     assert "password" not in data["auth"]["test_user"]
     assert data["security"]["allow_destructive_actions"] is False
-    assert data["security"]["allow_ai_fixes"] is False
+    # Optional parts that are off are not written.
+    assert "allow_ai_fixes" not in data["security"]
+    assert "ai" not in data
 
 
 def test_init_detects_vite_port(tmp_path: Path) -> None:
@@ -61,6 +63,26 @@ def test_init_detects_vite_port(tmp_path: Path) -> None:
     data = yaml.safe_load((tmp_path / ".webqa" / "config.yaml").read_text(encoding="utf-8"))
     assert data["project"]["name"] == "my-app"
     assert data["application"]["frontend_url"] == "http://localhost:4321"
+
+
+@pytest.mark.parametrize(
+    ("files", "url"),
+    [
+        ({"artisan": "<?php", "vite.config.js": "export default {}"}, "http://localhost:8000"),
+        ({"manage.py": "import django"}, "http://localhost:8000"),
+        ({"angular.json": "{}"}, "http://localhost:4200"),
+        ({"package.json": '{"dependencies": {"next": "16"}}'}, "http://localhost:3000"),
+        ({"package.json": '{"dependencies": {"next": "16"}, "scripts": {"dev": "next dev -p 3005"}}'},
+         "http://localhost:3005"),
+        ({"app.py": "from flask import Flask\napp.run(port=5055)"}, "http://localhost:5055"),
+    ],
+)
+def test_init_knows_where_each_framework_serves_pages(tmp_path: Path, files, url) -> None:
+    for name, text in files.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    runner.invoke(app, ["init", str(tmp_path)])
+    data = yaml.safe_load((tmp_path / ".webqa" / "config.yaml").read_text(encoding="utf-8"))
+    assert data["application"]["frontend_url"] == url
 
 
 def test_init_accepts_any_registered_ai_provider(tmp_path: Path) -> None:
@@ -562,7 +584,7 @@ def test_fix_needs_a_provider_even_when_enabled(tmp_path: Path, monkeypatch) -> 
     config_path = tmp_path / ".webqa" / "config.yaml"
     config_path.write_text(
         config_path.read_text(encoding="utf-8").replace(
-            "allow_ai_fixes: false", "allow_ai_fixes: true"
+            "security:\n", "security:\n  allow_ai_fixes: true\n"
         ),
         encoding="utf-8",
     )

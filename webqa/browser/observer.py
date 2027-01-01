@@ -49,6 +49,8 @@ class Observation:
     cookies: list[str] = field(default_factory=list)
     html: str | None = None
     screenshot: Screenshot | None = None
+    #: Every control an ``explore`` step used.
+    interactions: list = field(default_factory=list)
     captured_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
     def storage_keys(self) -> set[str]:
@@ -64,7 +66,8 @@ class Observation:
         return [
             record
             for record in self.network
-            if record.failed or (record.status is not None and record.status >= 400)
+            if not record.blocked
+            and (record.failed or (record.status is not None and record.status >= 400))
         ]
 
     def source_frames(self) -> list[str]:
@@ -81,7 +84,7 @@ class Observation:
         return frames
 
     def describe(self) -> str:
-        """A compact text form -- what an AI is shown, never a raw DOM dump."""
+        """A compact text form -- never a raw DOM dump."""
         lines = [f"Current page: {self.path or self.url}"]
         if self.title:
             lines.append(f"Title: {self.title}")
@@ -135,7 +138,7 @@ def observe(
 
     return Observation(
         url=page_snapshot.url,
-        path=page_snapshot.path,
+        path=_route(page_snapshot.path, page_snapshot.url),
         title=page_snapshot.title,
         visible_text=page_snapshot.visible_text,
         network=list(manager.network.records),
@@ -167,3 +170,9 @@ def read_html(page, secret_values: list[str] | None = None) -> str | None:
     if len(html) > MAX_HTML_CHARS:
         html = f"{html[:MAX_HTML_CHARS]}\n<!-- truncated, {len(html)} chars total -->"
     return redact_text(html, secret_values or [])
+
+
+def _route(path: str, url: str) -> str:
+    """The app's own idea of where it is, which may sit after a ``#``."""
+    fragment = url.partition("#")[2].lstrip("!")
+    return fragment if fragment.startswith("/") else path

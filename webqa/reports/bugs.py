@@ -50,6 +50,7 @@ _CATEGORY_SEVERITY: dict[str, Severity] = {
     "render_cascade": Severity.MEDIUM,
     "element_missing": Severity.MEDIUM,
     "element_not_rendered": Severity.MEDIUM,
+    "broken_control": Severity.MEDIUM,
     "unknown": Severity.MEDIUM,
 }
 
@@ -83,14 +84,16 @@ def build(
     for result in summary.results:
         if result.outcome not in {Outcome.FAILED, Outcome.ERROR}:
             continue
-        bug = _bug_from(result, summary)
-        if bug is None:
-            continue
-        existing = grouped.get(bug.fingerprint)
-        if existing is None:
-            grouped[bug.fingerprint] = bug
-        else:
-            _merge_sighting(existing, bug)
+        # A page with three broken buttons is three bugs, not one failed test.
+        for failure in result.findings or [result]:
+            bug = _bug_from(failure, summary)
+            if bug is None:
+                continue
+            existing = grouped.get(bug.fingerprint)
+            if existing is None:
+                grouped[bug.fingerprint] = bug
+            else:
+                _merge_sighting(existing, bug)
 
     collection.bugs = list(grouped.values())
     _assign_ids(collection, previous)
@@ -150,6 +153,9 @@ def _title_for(cause, signal, result: TestResult) -> str:
     if cause is not None and cause.is_claim:
         return _capitalise(cause.summary)
     if signal is not None:
+        if signal.summary.endswith(" works") and signal.observed:
+            # A control's expectation is that it works; the bug is what it did.
+            return _capitalise(f"{result.name}: {signal.observed}")
         return _capitalise(signal.summary)
     return f"{result.name} failed"
 

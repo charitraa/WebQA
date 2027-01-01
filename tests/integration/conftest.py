@@ -34,6 +34,8 @@ INDEX_HTML = """<!doctype html>
   <button id="bad-call" type="button">Fetch Bad</button>
   <a href="/other">Other page</a>
   <script>
+    if (location.pathname === '/dashboard' && localStorage.authToken)
+      document.getElementById('password').remove();
     document.getElementById('login').addEventListener('submit', async (e) => {
       e.preventDefault();
       const body = JSON.stringify({
@@ -104,7 +106,9 @@ class _Handler(BaseHTTPRequestHandler):
         except ValueError:
             payload = {}
         if self.path == "/api/login":
-            if payload.get("email") == "test@example.com" and payload.get("password") == "pw-correct":
+            if payload.get("password") == "pw-crash":
+                self._send(500, json.dumps({"detail": "boom"}), "application/json")
+            elif payload.get("email") == "test@example.com" and payload.get("password") == "pw-correct":
                 self._send(200, json.dumps({"token": "t"}), "application/json")
             else:
                 self._send(401, json.dumps({"detail": "Invalid credentials"}), "application/json")

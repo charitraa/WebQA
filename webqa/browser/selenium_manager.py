@@ -10,9 +10,14 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from webqa.browser.bidi import BiDiError, BiDiObserver, is_favicon
+from webqa.browser.bidi import BiDiError, BiDiObserver, ChromeGuard, is_favicon
 from webqa.browser.console import ConsoleEntry, ConsoleRecorder
-from webqa.browser.manager import BrowserManager, BrowserUnavailable, LaunchInfo
+from webqa.browser.manager import (
+    BrowserManager,
+    BrowserUnavailable,
+    LaunchInfo,
+    WriteGuard,
+)
 from webqa.browser.selenium_page import SeleniumPage
 from webqa.util.logging import get_logger
 from webqa.util.redaction import redact_text
@@ -109,6 +114,7 @@ class SeleniumManager(BrowserManager):
         self._driver = None
         self._observer: BiDiObserver | None = None
         self._offline = False
+        self._chrome_guard: ChromeGuard | None = None
 
     def start(self) -> LaunchInfo:
         try:
@@ -225,9 +231,13 @@ class SeleniumManager(BrowserManager):
         )
         self.page.console = self.console
         self.context = _Cookies(self._observer)
+        address = (driver.capabilities.get("goog:chromeOptions") or {}).get("debuggerAddress")
+        if address:
+            self._chrome_guard = ChromeGuard(address, context, self._observer)
 
     def stop(self) -> None:
         for closer in (
+            lambda: self._chrome_guard.set(None) if self._chrome_guard else None,
             lambda: self._observer.stop() if self._observer else None,
             lambda: self._driver.quit() if self._driver else None,
         ):
@@ -237,8 +247,34 @@ class SeleniumManager(BrowserManager):
                 log.debug("error during browser teardown: %s", exc)
         self._observer = None
         self._driver = None
+        self._chrome_guard = None
         self.context = None
         self.page = None
+
+    def set_write_guard(self, guard: WriteGuard | None) -> None:
+        if self._chrome_guard is not None:
+            self._chrome_guard.set(guard)
+        elif self._observer is not None:
+            self._observer.set_guard(guard)
+        self._write_guard = guard
+
+    def set_action_timeout(self, timeout_ms: int | None = None) -> None:
+        if self.page is not None:
+            self.page.timeout_ms = timeout_ms or self.config.testing.timeout
+
+    def _write_cookies(self, cookies: list[dict]) -> None:
+        for cookie in cookies:
+            # `size` is reported but not accepted back.
+            kept = {
+                key: cookie[key]
+                for key in ("name", "value", "domain", "path", "httpOnly", "secure",
+                            "sameSite", "expiry")
+                if cookie.get(key) is not None
+            }
+            if kept.get("sameSite") == "none" and not kept.get("secure"):
+                # How Chrome reports a cookie that set none, and then refuses.
+                del kept["sameSite"]
+            self._observer.connection.call("storage.setCookie", {"cookie": kept})
 
     def set_offline(self, offline: bool) -> None:
         if self._observer is None or offline == self._offline:

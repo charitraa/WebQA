@@ -512,6 +512,10 @@ def read_call(node: Node, parsed: ParsedFile) -> CallInfo | None:
     function_node = node.child_by_field_name("function")
     if function_node is None:
         return None
+    # `await axios.get<T>(url)`: with type arguments present, the grammar puts
+    # the `await` inside the callee, which would hide what is being called.
+    if function_node.type == "await_expression" and function_node.named_children:
+        function_node = function_node.named_children[0]
     callee_text = parsed.text(function_node)
     object_name = ""
     method_name = callee_text

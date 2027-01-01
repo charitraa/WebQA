@@ -52,6 +52,8 @@ class NetworkRecord:
     failed: bool = False
     failure_text: str | None = None
     from_service_worker: bool = False
+    #: WebQA stopped this request itself, so nothing reached the server.
+    blocked: bool = False
 
     @property
     def duration_ms(self) -> float | None:
@@ -74,7 +76,10 @@ class NetworkRecord:
         return f"{self.method} {self.path}"
 
     def describe(self) -> str:
-        if self.failed:
+        if self.blocked:
+            return f"{self.signature} -> held back by WebQA (nothing was changed)"
+        # Firefox also fails an image whose answer was an error page.
+        if self.failed and (self.status or 0) < 400:
             return f"{self.signature} -> failed ({self.failure_text or 'unknown'})"
         if self.status is None:
             return f"{self.signature} -> no response"
@@ -95,6 +100,7 @@ class NetworkRecord:
             "duration_ms": self.duration_ms,
             "failed": self.failed,
             "failure_text": self.failure_text,
+            "blocked": self.blocked,
         }
 
 
@@ -182,6 +188,12 @@ class NetworkRecorder:
             self._settle_minor(request, failed=True)
         except Exception as exc:  # noqa: BLE001
             log.debug("failed to record a request failure: %s", exc)
+
+    def mark_blocked(self, request) -> None:
+        """Note that WebQA, not the application, stopped this request."""
+        record = self._by_request.get(id(request))
+        if record is not None:
+            record.blocked = True
 
     def attach_body(self, request, data_type: str, text: str | None) -> None:
         """Add a body that arrived after its exchange was recorded.

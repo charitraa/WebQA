@@ -1,6 +1,6 @@
 # WebQA
 
-**AI-powered autonomous web application testing.**
+**Autonomous web application testing in a real browser.**
 
 WebQA reads your application's source code, works out what it actually does,
 generates a test plan from that understanding, drives a real browser through
@@ -8,9 +8,9 @@ those tests with Playwright or Selenium, and explains every failure with evidenc
 line of code responsible.
 
 ```
-AI       = reasoning          Playwright / Selenium = browser execution
-AST      = source understanding   SQLite  = memory
-Git      = history            Reports    = evidence
+AST      = source understanding   Playwright / Selenium = browser execution
+SQLite   = memory                 Git                   = history
+Reports  = evidence
 ```
 
 The rule that shapes every part of it: **WebQA never claims something it did
@@ -41,9 +41,8 @@ flowchart TD
     M --> N[Bug report]
 ```
 
-The analyzer is the part that makes the rest meaningful. Rather than handing a
-model your repository and hoping, WebQA builds a structured understanding
-first, and hands the model *that*.
+The analyzer is the part that makes the rest meaningful: every test, and every
+explanation of a failure, comes from that structured understanding of your code.
 
 ### The dependency graph
 
@@ -102,6 +101,11 @@ Activate the environment again (step 2) in every new terminal.
 
 ## How to run
 
+WebQA tests any web app you can open in a browser. With React, Next.js, Vue,
+Nuxt and SvelteKit it also reads the pages from your source code. With anything
+else (Angular, Django, Flask, Laravel, Rails, PHP, plain HTML, ...) it finds the
+pages and the login form in the browser by following links.
+
 ### Test your own app
 
 **1. Start your app** the way you normally do, and leave it running.
@@ -117,7 +121,9 @@ webqa plan      # writes the test plan
 ```
 
 Check that `frontend_url` in `.webqa/config.yaml` is the address your app runs
-on.
+on, or give the address when you test: `webqa test http://localhost:8000`.
+
+"Generated 0 test(s)" is fine. It means the pages will be found in the browser.
 
 **3. Have a test login ready**, if your app has one. `webqa test` asks for the
 email or username and the password when a test needs them. They are used for
@@ -148,9 +154,53 @@ webqa report    # Markdown, HTML and JSON reports in .webqa/reports/
 After that, run only `webqa test`. Repeat `scan` and `plan` when your app's
 pages, forms or API change.
 
-Tests that create or change data are skipped by default. To include them, set
-`security.allow_destructive_actions: true` in `.webqa/config.yaml`, and use a
-test database.
+### Test every button, action and API request
+
+The plan has one test per page called **"Every button and action on /page"**. It
+opens the page signed in, presses every button, opens every dialog and menu,
+fills in and submits every form, tries every filter, and reports each one:
+
+| Mark | Meaning |
+|---|---|
+| `✓` | It works. "sends DELETE /staff/7/" means the request was held back (see below). |
+| `✗` | It is broken: the server failed, or the page crashed. Each one becomes a bug. |
+| `?` | Nothing happened. Often a button nobody connected to anything. |
+| `~` | The app or the server refused the action, often because of the made-up values. |
+| `-` | Not tested, with the reason. |
+
+**Your data is safe by default.** Requests that would create, change or delete
+something are stopped inside the browser, so "Delete" is proven to send its
+request without deleting anything.
+
+To test saving for real, use a test database and add one flag:
+
+```bash
+webqa test --allow-changes
+```
+
+WebQA then creates records named "WebQA ...", and edits and deletes only those.
+Three things are still held back: changes to records it did not create, actions
+on many records at once (such as "Delete all"), and anything that sends a
+message or a payment. It also never changes data on a backend outside
+`security.allowed_hosts`.
+
+At the end you get the totals, and the API requests in your source that no
+button sent:
+
+```
+Buttons and actions  71 found
+  ✓ 64 work
+  ✓ 3 send a change (held back)
+  ? 2 did nothing
+
+API requests  38 of 112 in the source were sent
+```
+
+To test one page only, name it: `webqa test --page /users`. A page gets four minutes at most; change that with
+`testing.explore_seconds`.
+
+Other planned tests that change existing data are skipped unless you set
+`security.allow_destructive_actions: true` in `.webqa/config.yaml`.
 
 ### Try the demo app
 
@@ -207,14 +257,13 @@ webqa test --engine selenium --headed
 | `webqa report` | Write the run up as Markdown, HTML and JSON. |
 | `webqa regression` | Re-run what history knows and report what changed. |
 | `webqa history` | Show recorded runs, or one test's or bug's history. |
-| `webqa fix BUG-004` | Propose a fix, apply it on confirmation, then verify it. |
 | `webqa status` | Show configuration, credentials availability and analysis freshness. |
 
 Global flags: `--verbose` for debug logging, `--version`, `-h/--help`.
 
 ### Which of these do you actually need?
 
-**Four.** The other six read what a run already produced, so nothing breaks if
+**Four.** The other five read what a run already produced, so nothing breaks if
 you never call them.
 
 | Command | Needs | Run it to test? |
@@ -227,23 +276,18 @@ you never call them.
 | `report` | a finished run | No - reads the last run |
 | `history` | a finished run | No - reads the database |
 | `regression` | history and a plan | No - an *alternative* to `test` |
-| `fix` | a bug, an AI provider, and `allow_ai_fixes` | No - opt-in, edits your source |
 | `status` | a config | No - a diagnostic, safe any time |
 
 Each command says what is missing rather than failing obscurely: `webqa test`
 without a plan tells you to run `webqa plan`, and `webqa bugs` before any run
 tells you to run `webqa test`.
 
-Two worth knowing about:
+One worth knowing about:
 
 **`webqa regression` replaces `webqa test` once you have history.** Same
 execution, same evidence, same bug reports - but it compares the result against
 what was passing before, and exits non-zero when something that used to work
 stops working. That is the one to put in CI.
-
-**`webqa fix` is off by default.** It modifies your source, so it stays
-disabled until you set `security.allow_ai_fixes: true`. Use `--dry-run` to see
-the patch without writing anything.
 
 
 ### `webqa init`
@@ -257,7 +301,6 @@ artefacts out of your commits.
 | `--name` | Override the project name. |
 | `--frontend-url` | URL of the app under test. |
 | `--backend-url` | Backend API base URL. |
-| `--ai-provider` | Any provider name from the [table below](#ai-providers). An unknown name is rejected with the list. |
 | `--force` | Overwrite an existing `config.yaml`. |
 
 ### `webqa scan`
@@ -299,29 +342,27 @@ Every one of those numbers comes from parsing your source. None are hard-coded.
 | `--show` | Print each test with the rationale behind it. |
 | `--steps` | Print every step and expectation. |
 | `--category` / `-c` | Only generate one category. |
-| `--ai` | Also ask the configured provider to propose tests. |
-| `--no-ai` | Skip AI enrichment even when configured. |
 | `--json` | Emit the plan as JSON. |
 | `-o` / `--output` | Write the plan elsewhere. |
 | `--force` | Overwrite an existing plan without asking. |
 
 Generation is deterministic — the same analysis always yields the same tests,
 ids included — so a plan can be committed and diffed. On the demo app it
-produces 42 tests across all six categories.
+produces 47 tests across all six categories.
 
 ```
-Generated 42 test(s)
+Generated 47 test(s)
 Generator: deterministic
 
 Category        Tests
 authentication      6
 authorization       5
-functional          7
+functional         12
 validation         12
 error_handling      7
 ui                  5
 
-Priority — critical: 6  high: 21  medium: 15
+Priority — critical: 6  high: 21  medium: 20
 5 test(s) change server state (need security.allow_destructive_actions)
 16 test(s) need test-account credentials
 ```
@@ -352,6 +393,8 @@ contains a credential and is safe to commit. See
 | Flag | Meaning |
 |------|---------|
 | `--id` | Run one test, e.g. `--id 04`. |
+| `--page` | Test everything on one page, e.g. `--page /users`. |
+| `--allow-changes` | Really save: create test records, then edit and delete only those. |
 | `--all` | Run every test. |
 | `--category` / `-c` | Run one category. |
 | `--limit` / `-n` | Run at most N tests. |
@@ -550,52 +593,6 @@ is open is a gate nobody keeps. A test with no history cannot regress, and a
 skipped test is never read as a fix. See
 [docs/regression.md](docs/regression.md).
 
-### `webqa fix`
-
-Off by default: it is the only command that writes to your source.
-
-```yaml
-security:
-  allow_ai_fixes: true
-```
-
-| Flag | Meaning |
-|------|---------|
-| `--dry-run` | Show the proposed change and stop. Nothing is written. |
-| `--revert` | Undo the last fix applied for this bug. |
-| `--revert-on-failure` | Undo automatically if the bug still reproduces. |
-| `--no-verify` / `--no-regression` | Skip re-running the bug's tests, or the side-effect check. |
-| `--yes` / `-y` | Apply without prompting, after a reviewed `--dry-run`. |
-
-The model is never asked for a patch file — malformed diffs are how a tool
-destroys a working tree. It returns **anchored edits**: the exact text to
-replace and its replacement. WebQA checks the anchor appears in the file
-exactly once and refuses otherwise, whole proposal at a time:
-
-```
-No fix proposed: no usable edit was produced
-  edit 1 (server.mjs): the text to replace appears 6 times, so the edit is ambiguous
-  Nothing was applied: a proposal is applied whole or not at all.
-```
-
-Every touched file is backed up first, nothing is ever committed, and the
-verdict comes from re-running the tests:
-
-```
-✓ BUG-004 no longer reproduces: TEST-014 passed, TEST-018 failed
-
-⚠ 1 of its test(s) still fail, for a different reason than the bug being fixed:
-  TEST-018 /dashboard finishes loading and logs no errors
-
-Checking for side effects (32 previously-passing test(s))
-✓ No regressions in 32 re-run test(s).
-```
-
-The bug is judged by whether it **still reproduces**, not by whether every test
-that found it now passes — fixing a crash can reveal a slow request it was
-hiding, and reverting a working fix over that would be wrong. See
-[docs/ai-fixing.md](docs/ai-fixing.md).
-
 ### `webqa history`
 
 Every run is recorded in `.webqa/database.sqlite`, so WebQA can answer what
@@ -623,54 +620,6 @@ Only tests present in both runs are compared: a test that did not run last
 time has nothing to be compared against. Evidence is not copied into the
 database — history records where each bundle is. Set `WEBQA_DATABASE_URL` to
 use PostgreSQL instead. See [docs/history.md](docs/history.md).
-
----
-
-## AI providers
-
-WebQA works fully without an AI provider. Scanning, deterministic test
-generation, browser execution and assertions never need one; the AI proposes
-additional tests and explains failures.
-
-| Provider | `ai.provider` | Key env var |
-|----------|---------------|-------------|
-| NVIDIA NIM | `nvidia` | `NVIDIA_API_KEY` |
-| OpenAI | `openai` | `OPENAI_API_KEY` |
-| Azure OpenAI | `azure` | `AZURE_OPENAI_API_KEY` |
-| Anthropic | `anthropic` | `ANTHROPIC_API_KEY` |
-| Claude Code (Pro/Max subscription) | `claude-code` | none — uses your `claude login` |
-| Google Gemini | `gemini` | `GEMINI_API_KEY` |
-| Groq | `groq` | `GROQ_API_KEY` |
-| Mistral | `mistral` | `MISTRAL_API_KEY` |
-| DeepSeek | `deepseek` | `DEEPSEEK_API_KEY` |
-| OpenRouter | `openrouter` | `OPENROUTER_API_KEY` |
-| Together AI | `together` | `TOGETHER_API_KEY` |
-| xAI (Grok) | `xai` | `XAI_API_KEY` |
-| Ollama (local) | `ollama` | none |
-| Any other OpenAI-compatible gateway | `custom` | whatever you name |
-
-```bash
-export NVIDIA_API_KEY=nvapi-...
-webqa plan --ai
-```
-
-**No API key?** A Claude Pro or Max subscription is not API access, but it does
-include the Claude Code CLI. `ai.provider: claude-code` drives that CLI, so
-Claude works with your existing login and no key at all — see
-[docs/ai-providers.md](docs/ai-providers.md#claude-with-a-pro-or-max-subscription-and-no-api-key).
-
-Each provider's endpoint and starting model are already known, so naming the
-provider is usually the whole configuration. The two exceptions are `azure` and
-`custom`, which address a deployment you named: both require `base_url` and
-`model`, and neither has a default, because guessing one would send your
-application's structure to a host you never chose.
-
-WebQA never sends your repository to a model — it sends the structured
-analysis (about 3 KB for the demo app), redacted and capped. Every proposed
-test is validated against a fixed action vocabulary before it enters a plan;
-proposals using unknown actions, literal credentials or unknown placeholders
-are rejected with the reason recorded. See
-[docs/ai-providers.md](docs/ai-providers.md).
 
 ---
 
@@ -745,10 +694,6 @@ testing:
   timeout: 30000
   retries: 1
 
-ai:
-  provider: openai
-  model: null
-
 auth:
   test_user:
     email_env: WEBQA_TEST_EMAIL
@@ -756,7 +701,6 @@ auth:
 
 security:
   allow_destructive_actions: false
-  allow_ai_fixes: false
 ```
 
 See [docs/configuration.md](docs/configuration.md) for every option.
@@ -768,10 +712,9 @@ See [docs/configuration.md](docs/configuration.md) for every option.
 Defaults are deliberately restrictive:
 
 - Destructive actions are **blocked**.
-- AI code fixes are **disabled**.
 - Only `localhost` and `127.0.0.1` are treated as safe targets.
 - Credentials come from environment variables and are never written to
-  config, logs, reports, the database or AI prompts.
+  config, logs, reports or the database.
 
 Passwords, tokens, cookies, JWTs and API keys are stripped from every piece of
 evidence before it is stored or displayed. See
@@ -809,43 +752,41 @@ Documentation:
 - [Bug reports](docs/bug-reports.md) — grouping, severity, stable ids, report formats
 - [Test history](docs/history.md) — what is remembered, and what it can answer
 - [Regression testing](docs/regression.md) — baselines, verdicts, exit codes
-- [AI fixing](docs/ai-fixing.md) — anchored edits, confirmation, verification
-- [AI providers](docs/ai-providers.md) — setup and proposal validation
 - [Security](docs/security.md) — defaults, credentials and redaction
 
 ---
 
 ## Limitations
 
-Known and deliberate, as of phase 4:
+Known and deliberate:
 
-- Deep analysis targets React. Vue, Svelte and Angular are detected but not
-  analysed.
+- Reading the source goes deepest for React. For other apps the pages and the
+  login form are found in the browser instead, so a failure may be reported
+  without the line of code behind it.
+- A login with a CAPTCHA, a one-time code or "Sign in with Google" cannot be
+  used. Only the public pages are tested then.
 - Laravel endpoints are text-matched, so they are reported as `Possible`.
 - URLs built entirely at runtime are recorded as `Unknown` rather than guessed.
 - Import aliases (`@/components`) are not resolved; only relative imports are
   followed through the call graph.
-- Cross-file API client wrappers are resolved within a file, not across files.
-- AI-proposed tests are hypotheses (`POSSIBLE` confidence) until a browser
-  runs them.
-- An AI fix is only as good as the model behind it. Small models frequently
-  produce anchors that do not match, or edits that apply cleanly and are still
-  wrong — which is why every fix is verified by re-running the tests rather
-  than trusted.
+- API wrapper functions are resolved within one file. Client classes
+  (`new HttpClient("/path")`) are resolved across files.
+- Page tests press what is on screen. A control that needs data you do not have
+  yet (such as "Edit" on an empty list) cannot be reached, so test with some
+  records in the database.
 - Root-cause rules cover the failure shapes the analyzer can reason about.
   Anything else is reported as `unknown` rather than guessed at.
 - A backend handler's body is read with text patterns, not a parser, so any
   claim resting on it is capped at `likely`.
 - A stuck-loading defect can be masked by a crash on the same page: if the
   component throws during render, its fetch never starts.
-- Everything from phase 5 onward is not built yet.
 
 ---
 
 ## Roadmap
 
 Phase 10 in the table at the top is done: Vue, Nuxt, Svelte and SvelteKit on the
-frontend, Go, Rails and Spring on the backend, and eight more AI providers.
+frontend, and Go, Rails and Spring on the backend.
 
 Still open: Angular, whose templates live in separate files with their own
 binding syntax; real parsers for Go, Ruby and Java, which would raise those
@@ -853,7 +794,7 @@ backends from `Likely` to `Confirmed`; and Go router groups.
 
 ## Contributing
 
-Keep browser automation, AI reasoning and source analysis separate. Use typed
+Keep browser automation and source analysis separate. Use typed
 models. Never let a code path claim something it has not verified. Every module
 needs tests; every CLI command needs documentation.
 

@@ -16,7 +16,7 @@ def register(app: typer.Typer) -> None:
 
 
 def status_command() -> None:
-    """Show configuration, analysis freshness and AI provider state."""
+    """Show configuration, credentials and analysis freshness."""
     banner()
     config = require_config()
 
@@ -30,12 +30,12 @@ def status_command() -> None:
     table.add_row("Frontend URL", frontend)
     table.add_row("Backend URL", backend)
     table.add_row("Browser", f"{config.browser.browser} (headless={config.browser.headless})")
-    table.add_row("AI provider", config.ai.provider)
-    if config.ai.model:
-        table.add_row("AI model", config.ai.model)
-    table.add_row(
-        "AI fixes", "enabled" if config.security.allow_ai_fixes else "disabled (default)"
-    )
+    if config.ai.provider != "null":
+        table.add_row("Provider", config.ai.provider)
+        if config.ai.model:
+            table.add_row("Model", config.ai.model)
+    if config.security.allow_ai_fixes:
+        table.add_row("Source fixes", "enabled")
     table.add_row(
         "Destructive actions",
         "allowed" if config.security.allow_destructive_actions else "blocked (default)",
@@ -51,12 +51,6 @@ def status_command() -> None:
 
 def _print_ai_state(config) -> None:
     if config.ai.provider == "null":
-        warn("No AI provider configured (ai.provider: null).")
-        console.print(
-            "  [webqa.dim]Deterministic scanning and planning still work. "
-            "AI planning and diagnosis do not.[/webqa.dim]"
-        )
-        console.print()
         return
     provider = config.ai.provider
     key = config.ai.resolve_api_key()

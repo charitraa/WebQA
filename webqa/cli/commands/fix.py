@@ -48,7 +48,7 @@ CONFIDENCE_STYLE = {
 
 
 def register(app: typer.Typer) -> None:
-    app.command("fix")(fix_command)
+    app.command("fix", hidden=True)(fix_command)
 
 
 def fix_command(

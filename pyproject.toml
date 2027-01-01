@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "webqa"
 version = "0.1.0"
-description = "AI-powered autonomous web application testing agent"
+description = "Autonomous web application testing in a real browser"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }

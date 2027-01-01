@@ -28,9 +28,9 @@ def plan_command(
         None, "--category", "-c", help="Only generate tests in this category."
     ),
     use_ai: bool = typer.Option(
-        False, "--ai", help="Ask the configured AI provider to propose additional tests."
+        False, "--ai", hidden=True, help="Ask the configured provider for additional tests."
     ),
-    no_ai: bool = typer.Option(False, "--no-ai", help="Skip AI enrichment even if configured."),
+    no_ai: bool = typer.Option(False, "--no-ai", hidden=True, help="Skip that step."),
     steps: bool = typer.Option(False, "--steps", help="Show every step of every test."),
     json_output: bool = typer.Option(False, "--json", help="Print the plan as JSON."),
     output: Path = typer.Option(None, "--output", "-o", help="Write the plan to this path."),
@@ -65,11 +65,6 @@ def plan_command(
 
     if use_ai and not no_ai:
         _run_ai_enrichment(plan, analysis, config, json_output)
-    elif not no_ai and config.ai.provider != "null" and not json_output:
-        info(
-            f"AI provider '{config.ai.provider}' is configured. "
-            "Run with [bold]--ai[/bold] to have it propose additional tests."
-        )
 
     problems = plan.validate_all()
     if problems and not json_output:
@@ -160,6 +155,11 @@ def _parse_category(value: str) -> TestCategory:
 
 def _print_summary(plan: TestPlan) -> None:
     console.print(f"[webqa.title]Generated {len(plan.tests)} test(s)[/webqa.title]")
+    if not any("explore" in test.tags for test in plan.tests):
+        console.print(
+            "No pages could be read from the source. [bold]webqa test[/bold] finds them in "
+            "the browser by following links, and tests each one."
+        )
     generator_line = f"Generator: {plan.generator}"
     if plan.ai_model:
         generator_line += f" ({plan.ai_provider}:{plan.ai_model})"

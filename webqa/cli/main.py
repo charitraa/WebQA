@@ -10,7 +10,7 @@ from webqa.util.logging import configure_logging
 
 app = typer.Typer(
     name="webqa",
-    help="AI-powered autonomous web application testing.",
+    help="Autonomous web application testing.",
     add_completion=False,
     no_args_is_help=True,
     rich_markup_mode="rich",
@@ -37,7 +37,7 @@ def main(
         is_eager=True,
     ),
 ) -> None:
-    """AI-powered autonomous web application testing."""
+    """Autonomous web application testing."""
     configure_logging(verbose=verbose)
 
 

@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 
 from webqa.reports.models import SEVERITY_ORDER, BugCollection, BugReport, BugStatus
-from webqa.tests.results import Outcome, RunSummary
+from webqa.tests.results import Outcome, RunSummary, Verdict
 
 STYLE = """
 :root { color-scheme: light dark; --fg:#1c2024; --bg:#ffffff; --muted:#5b6672;
@@ -89,6 +89,7 @@ def render(
         _bugs(collection, output_path, project_root),
     ]
     if summary is not None:
+        parts.append(_coverage(summary))
         parts.append(_results(summary))
     parts.append("</main></body></html>")
     return "\n".join(part for part in parts if part)
@@ -193,6 +194,32 @@ def _results(summary: RunSummary) -> str:
         f"<th>Result</th><th>Duration</th></tr></thead><tbody>{''.join(rows)}"
         "</tbody></table>"
     )
+
+
+def _coverage(summary: RunSummary) -> str:
+    """Every control used, and the API requests no test caused."""
+    out = ""
+    used = summary.interactions()
+    if used:
+        styles = {Verdict.BROKEN: "fail", Verdict.NOT_TESTED: "dim"}
+        rows = "".join(
+            f"<tr><td><code>{_e(i.page)}</code></td><td>{_e(i.control)}</td>"
+            f'<td class="{styles.get(i.verdict, "pass")}">{_e(i.verdict.label)}</td>'
+            f"<td>{_e(i.detail)}</td></tr>"
+            for i in used
+        )
+        out += (
+            "<h2>Buttons and actions</h2><table><thead><tr><th>Page</th><th>Control</th>"
+            f"<th>Result</th><th>Detail</th></tr></thead><tbody>{rows}</tbody></table>"
+        )
+    coverage = summary.coverage
+    if coverage is not None:
+        total = len(coverage.api_exercised) + len(coverage.api_missed)
+        out += (
+            f"<h2>API requests</h2><p>{len(coverage.api_exercised)} of {total} requests in "
+            "the source were sent.</p>"
+        ) + _list("Never sent", coverage.api_missed, code=True)
+    return out
 
 
 # -- helpers --------------------------------------------------------------

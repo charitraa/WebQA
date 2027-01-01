@@ -303,7 +303,7 @@ class GitInfo(BaseModel):
 class ProjectAnalysis(BaseModel):
     """The complete structured understanding of a project.
 
-    This object -- not the raw repository -- is what gets handed to the AI.
+    This object -- not the raw repository -- is what the rest of WebQA works from.
     """
 
     schema_version: int = 1
@@ -312,6 +312,8 @@ class ProjectAnalysis(BaseModel):
     analyzed_at: str | None = None
     frameworks: list[FrameworkInfo] = Field(default_factory=list)
     routes: list[Route] = Field(default_factory=list)
+    #: Routes live after a ``#``: ``/login`` is opened as ``/#/login``.
+    hash_routing: bool = False
     components: list[Component] = Field(default_factory=list)
     forms: list[Form] = Field(default_factory=list)
     api_calls: list[ApiCall] = Field(default_factory=list)

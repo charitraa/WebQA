@@ -79,6 +79,12 @@ class TestingConfig(BaseModel):
     retries: int = 1
     #: Hard ceiling on agent steps for a single test, protecting against loops.
     max_steps: int = 40
+    #: Time limit for using every control on one page.
+    explore_seconds: int = 240
+    #: Follow links to find pages the source analysis did not.
+    discover_pages: bool = True
+    #: How many different pages to find that way.
+    max_pages: int = 40
 
     @field_validator("timeout")
     @classmethod
@@ -229,6 +235,9 @@ class AuthConfig(BaseModel):
 
 class SecurityConfig(BaseModel):
     allow_destructive_actions: bool = False
+    #: Let page exploration save for real: create test records, then edit and
+    #: delete only those. Off, every request that changes data is held back.
+    save_test_records: bool = False
     allow_ai_fixes: bool = False
     #: Hosts considered safe to test without an extra confirmation prompt.
     allowed_hosts: list[str] = Field(
