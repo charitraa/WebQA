@@ -191,3 +191,17 @@ def test_evaluate_all_preserves_order() -> None:
         Observation(path="/a"),
     )
     assert [r.kind for r in results] == ["url_matches", "no_console_errors"]
+
+
+def test_a_signed_out_401_is_not_a_console_error() -> None:
+    """The status echo is ignored; a real error beside it is not."""
+    echo = "Failed to load resource: the server responded with a status of {} ()"
+    check = Expectation(kind=K.NO_CONSOLE_ERRORS)
+
+    def passes(text: str) -> bool:
+        entry = ConsoleEntry(level="error", text=text)
+        return evaluate(check, Observation(console=[entry])).passed
+
+    assert passes(echo.format(401))
+    assert not passes(echo.format(500))
+    assert not passes("TypeError: boom")

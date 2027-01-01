@@ -80,6 +80,8 @@ class _Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path in {"/", "/dashboard", "/login"}:
             self._send(200, INDEX_HTML)
+        elif path == "/slow-guard":
+            self._send(200, "<p>Checking</p><script>setTimeout(() => location = '/login', 4000)</script>")
         elif path == "/other":
             self._send(200, OTHER_HTML)
         elif path == "/api/ok":

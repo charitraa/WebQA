@@ -917,7 +917,6 @@ class TestGenerator:
                         Expectation(
                             kind=ExpectationKind.NO_CONSOLE_ERRORS,
                             description="The page logs no console errors",
-                            soft=True,
                         ),
                     ],
                     source_refs=[route.source],

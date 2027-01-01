@@ -173,7 +173,8 @@ class TestExecutor:
             )
             for index, test in enumerate(runnable, start=1):
                 self.on_event("test_start", (index, len(runnable), test))
-                result = self._run_one(test)
+                blocked = self._login_blocking(test)
+                result = self._skipped_result(test, blocked) if blocked else self._run_one(test)
                 summary.results.append(result)
                 self.on_event("test_end", result)
         finally:
@@ -218,6 +219,19 @@ class TestExecutor:
             else:
                 runnable.append(test)
         return runnable, skipped
+
+    def _login_blocking(self, test: TestCase) -> str | None:
+        """Why *test* cannot run, when it needs a login that already failed.
+
+        The first test to try reports the failure. Repeating it for every
+        other test would bury one problem under a dozen copies of itself.
+        """
+        for step in test.steps:
+            if step.action is ActionType.LOGIN_AS:
+                failure = self._login_failures.get(step.target or "test_user")
+                if failure:
+                    return f"needs a signed-in user, but {failure}"
+        return None
 
     def _skipped_result(self, test: TestCase, reason: str) -> TestResult:
         return TestResult(

@@ -119,8 +119,11 @@ webqa plan      # writes the test plan
 Check that `frontend_url` in `.webqa/config.yaml` is the address your app runs
 on.
 
-**3. Add a test login**, if your app has one. Without it, tests that need an
-account are skipped.
+**3. Have a test login ready**, if your app has one. `webqa test` asks for the
+email or username and the password when a test needs them. They are used for
+that run only and never saved. Press Enter to skip those tests.
+
+To avoid typing them every time, or to run in CI, set them first:
 
 ```bash
 export WEBQA_TEST_EMAIL=you@example.com
@@ -185,6 +188,9 @@ webqa test --engine selenium --headed
 | `... is not reachable` | Start your app, or correct `frontend_url` in `.webqa/config.yaml`. |
 | `No test plan found` | Run `webqa scan`, then `webqa plan`. |
 | `Could not launch chromium` | Playwright: run `playwright install chromium`. Selenium: install Chrome, or add `--browser firefox`. |
+| `sign-in did not work` | Check the test login. The message shows how the server answered. |
+| `does not allow requests from ... (CORS)` | Your backend blocks the address your app runs on. Allow that address in the backend's CORS settings, with credentials, or use a local backend. |
+| `The app is using a remote backend` | Your local app is connected to a live server, so tests act on real data. Use a local or test backend if you can. |
 | `needs test credentials` | Set `WEBQA_TEST_EMAIL` and `WEBQA_TEST_PASSWORD`. |
 
 ---

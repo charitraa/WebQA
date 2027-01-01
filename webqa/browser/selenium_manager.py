@@ -38,8 +38,12 @@ class _ChromeConsole(ConsoleRecorder):
             log.debug("could not read Chrome's log: %s", exc)
             return
         for message in messages:
-            # These two sources already arrived over BiDi.
-            if message.get("source") in {"console-api", "javascript"}:
+            # These two sources already arrived over BiDi, except that BiDi
+            # leaves out Chrome's own explanation of a CORS refusal.
+            if (
+                message.get("source") in {"console-api", "javascript"}
+                and "blocked by CORS policy" not in message["message"]
+            ):
                 continue
             if message.get("level") != "SEVERE":
                 continue

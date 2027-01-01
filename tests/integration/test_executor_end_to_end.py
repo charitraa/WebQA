@@ -278,3 +278,39 @@ def test_reachability_check(fixture_app) -> None:
     assert check_target_reachable(fixture_app) is None
     error = check_target_reachable("http://127.0.0.1:1")
     assert error and "not reachable" in error
+
+
+# -- slow guards and failed sign-ins --------------------------------------
+
+
+def test_a_slow_redirect_is_not_reported_as_a_broken_guard(executor) -> None:
+    test = make_test(
+        [
+            TestStep(action=ActionType.NAVIGATE, target="/slow-guard"),
+            TestStep(action=ActionType.WAIT, timeout_ms=200),
+        ],
+        [Expectation(kind=K.URL_NOT_MATCHES, target="/slow-guard")],
+    )
+    assert executor.run([test]).results[0].outcome is Outcome.PASSED
+
+
+def test_a_failed_sign_in_is_reported_once(executor, monkeypatch) -> None:
+    """One wrong password is one problem, not one per signed-in test."""
+    monkeypatch.setattr("webqa.tests.executor.REDIRECT_SECONDS", 1.0)
+    executor.credentials["password"] = "wrong"
+    monkeypatch.setenv("WEBQA_TEST_PASSWORD", "wrong")
+    login_test = make_test(LOGIN_STEPS, [], id="TEST-001", name="Login", workflow_id="wf:auth:login")
+    dependents = [
+        make_test(
+            [TestStep(action=ActionType.LOGIN_AS, target="test_user")],
+            [],
+            id=f"TEST-00{n}",
+            requires_credentials=True,
+        )
+        for n in (2, 3)
+    ]
+    first, second = executor.run(dependents, plan=TestPlan(tests=[login_test])).results
+    assert first.outcome is Outcome.ERROR
+    assert "POST /api/login -> 401" in first.message
+    assert second.outcome is Outcome.SKIPPED
+    assert "sign-in did not work" in second.message

@@ -666,7 +666,74 @@ def _rule_input_accepted(inv: Investigation) -> RootCause | None:
     )
 
 
+_CORS_RE = re.compile(r"cross-origin request blocked|blocked by cors policy", re.IGNORECASE)
+
+
+def _rule_cors_refused(inv: Investigation) -> RootCause | None:
+    """The browser withheld the backend's answers, so the app saw only failures.
+
+    Not applied to authorization tests: a page shown to a stranger is a finding
+    whether or not the API could be reached.
+    """
+    category = getattr(inv.result, "category", None)
+    if getattr(category, "value", category) == "authorization":
+        return None
+    refused = next(
+        (e for e in getattr(inv.result, "console", []) if _CORS_RE.search(e.text)), None
+    )
+    if refused is None:
+        return None
+    if inv.signal.kind is SignalKind.ELEMENT_NOT_FOUND:
+        return None
+    url = urlsplit(getattr(inv.result, "final_url", "") or "")
+    origin = f"{url.scheme}://{url.netloc}"
+    return RootCause(
+        category="cors_refused",
+        summary=f"the backend does not allow requests from {origin} (CORS)",
+        confidence=Confidence.CONFIRMED,
+        explanation=[
+            f"Observed: {refused.text[:220]}",
+            "The browser hides these responses from the app, so signing in and loading "
+            "data cannot work from this address.",
+            f"Allow {origin} in the backend's CORS settings, with credentials, or use a "
+            "backend running on this machine.",
+        ],
+        evidence=[refused.text[:200]],
+    )
+
+
+def _rule_sign_in_failed(inv: Investigation) -> RootCause | None:
+    """Signing in did not take effect. The login page itself is not at fault."""
+    signal = inv.signal
+    category = getattr(inv.result, "category", None)
+    login_test = (
+        getattr(category, "value", category) == "authentication"
+        and signal.kind is SignalKind.WRONG_LOCATION
+        and signal.expectation_kind == ExpectationKind.URL_NOT_MATCHES.value
+    )
+    if not login_test and "sign-in did not work" not in (signal.observed or ""):
+        return None
+    attempts = [
+        f"{r.method} {r.path} -> {r.status or r.failure_text or 'no response'}"
+        for r in getattr(inv.result, "network", [])
+        if r.method == "POST"
+    ]
+    return RootCause(
+        category="sign_in_failed",
+        summary="signing in with the configured test account did not work",
+        confidence=Confidence.LIKELY,
+        explanation=[
+            f"Observed: {signal.observed}",
+            f"Observed: {attempts[-1]}" if attempts else "No login request was sent.",
+            "Check the email or username and the password first.",
+        ],
+        evidence=[signal.observed],
+    )
+
+
 _RULES = [
+    _rule_cors_refused,
+    _rule_sign_in_failed,
     _rule_uncaught_exception,
     _rule_method_not_implemented,
     _rule_missing_auth_check,

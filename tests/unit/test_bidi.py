@@ -91,3 +91,13 @@ def test_helpers() -> None:
     assert resource_type({"request": {"goog:resourceType": "XHR"}}) == "xhr"
     assert resource_type({"request": {"initiatorType": "xmlhttprequest"}}) == "xhr"
     assert resource_type({"request": {"destination": "style"}}) == "stylesheet"
+
+
+def test_a_browser_complaint_is_not_reported_as_a_crash() -> None:
+    """Firefox files a CORS refusal as a JavaScript error, with no stack."""
+    observer = make_observer()
+    observer.handle(
+        "log.entryAdded",
+        {"type": "javascript", "level": "error", "text": "Cross-Origin Request Blocked: no"},
+    )
+    assert observer.console.entries[0].level == "error"

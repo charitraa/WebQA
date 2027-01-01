@@ -43,6 +43,8 @@ _CATEGORY_SEVERITY: dict[str, Severity] = {
     "method_not_implemented": Severity.HIGH,
     "server_error": Severity.HIGH,
     "missing_request": Severity.HIGH,
+    "cors_refused": Severity.HIGH,
+    "sign_in_failed": Severity.HIGH,
     "request_rejected": Severity.MEDIUM,
     "validation_not_enforced": Severity.MEDIUM,
     "render_cascade": Severity.MEDIUM,

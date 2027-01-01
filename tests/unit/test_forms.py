@@ -117,3 +117,22 @@ def test_test_id_is_captured(empty_context, parse) -> None:
         """,
     )
     assert forms[0].fields[0].test_id == "email-input"
+
+
+def test_login_form_with_busy_label_and_password_reveal() -> None:
+    """Only one branch of a conditional is ever on screen."""
+    from webqa.analyzer.forms import _build_field, _submit_label
+    from webqa.analyzer.tsparse import JSX_ELEMENT_TYPES, iter_nodes, parse_text, read_jsx_tag
+
+    def label_of(body: str) -> str | None:
+        parsed = parse_text(f'const A = () => <button type="submit">{body}</button>;')
+        return _submit_label(parsed.root, parsed)
+
+    assert label_of("{busy ? <><Spin/> Signing in...</> : <>Sign In <Arrow/></>}") == "Sign In"
+    assert label_of("{!busy ? <>Sign In</> : <>Signing in...</>}") == "Sign In"
+    assert label_of("Save {busy ? <b>now</b> : null}") == "Save now"
+
+    parsed = parse_text('const A = () => <input type={show ? "text" : "password"} placeholder="x" />;')
+    node = next(iter_nodes(parsed.root, JSX_ELEMENT_TYPES))
+    field = _build_field(read_jsx_tag(node, parsed), parsed, {}, [])
+    assert field is not None and field.input_type == "password"

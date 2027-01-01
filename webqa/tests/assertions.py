@@ -173,8 +173,17 @@ def _check_network_request_made(expectation, observation) -> tuple[bool, str]:
     return False, f"no request matching {method} {path} was made"
 
 
+#: Chrome logs every 401 it receives. Asking "who am I?" while signed out is
+#: meant to be answered that way, and requests have expectations of their own.
+_ECHOED_401 = re.compile(r"^Failed to load resource: .*status of 401\b")
+
+
 def _check_no_console_errors(expectation, observation) -> tuple[bool, str]:
-    errors = [e for e in observation.console if e.level in ERROR_LEVELS]
+    errors = [
+        e
+        for e in observation.console
+        if e.level in ERROR_LEVELS and not _ECHOED_401.search(e.text)
+    ]
     if not errors:
         return True, "no console errors"
     return False, "; ".join(e.text[:120] for e in errors[:3])
